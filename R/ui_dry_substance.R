@@ -36,19 +36,21 @@ dry_substance_ui <- function(id) {
         wellPanel(id = ns("target_panel"),
           h4("Target Solution"),
           fluidRow(
-            column(9, numericInput(ns("target_val"), "Target concentration", value = 100, min = 0, step = 0.1)),
+            column(9, series_text_input(ns("target_val"), "Target concentration", "100")),
             column(3, selectInput(ns("target_unit"), " ", choices = ALL_CONC_UNITS, selected = "mM"))
           ),
           fluidRow(
-            column(9, numericInput(ns("final_vol"), "Final volume", value = 10, min = 0, step = 0.1)),
+            column(9, series_text_input(ns("final_vol"), "Final volume", "10")),
             column(3, selectInput(ns("final_vol_unit"), " ", choices = VOLUME_UNITS, selected = "ml"))
           ),
+          tags$small(class = "text-muted d-block mb-2", SERIES_HINT),
           textInput(ns("solvent"), "Solvent", value = "Water")
         )
       ),
       column(8,
         wellPanel(
           h4("Preparation Instruction"),
+          uiOutput(ns("errors_ui")),
           uiOutput(ns("warnings_ui")),
           verbatimTextOutput(ns("instruction_text")),
           hr(),
@@ -145,47 +147,59 @@ dry_substance_server <- function(id, memory, mw_db) {
       )
     })
 
-    result <- reactive({
+    # --- Series: every target x volume combination ---
+    series <- reactive({
+      series_grid(input$target_val, input$target_unit,
+                  input$final_vol, input$final_vol_unit)
+    })
+
+    output$errors_ui <- renderUI({
+      sr <- series()
+      if (isTRUE(sr$ok)) return(NULL)
+      messages_alert(sr$errors, "Cannot calculate:", "alert-danger")
+    })
+
+    results <- reactive({
       info <- current_mw()
       req(info$mw)
       req(!is.na(info$mw), info$mw > 0)
-      req(input$target_val, input$final_vol)
-      req(input$target_val > 0, input$final_vol > 0)
       req(is.null(validate_purity(info$purity)))
+      sr <- series()
+      req(sr$ok)
 
-      calculate_dry_substance(
-        substance = info$substance,
-        mw = info$mw,
-        target_val = input$target_val,
-        target_unit = input$target_unit,
-        final_vol = input$final_vol,
-        final_vol_unit = input$final_vol_unit,
-        solvent = input$solvent,
-        purity = info$purity,
-        supplier = info$supplier,
-        cat = info$cat,
-        label = info$label
-      )
+      g <- sr$grid
+      lapply(seq_len(nrow(g)), function(i) {
+        calculate_dry_substance(
+          substance = info$substance,
+          mw = info$mw,
+          target_val = g$target[i],
+          target_unit = input$target_unit,
+          final_vol = g$volume[i],
+          final_vol_unit = input$final_vol_unit,
+          solvent = input$solvent,
+          purity = info$purity,
+          supplier = info$supplier,
+          cat = info$cat,
+          label = info$label
+        )
+      })
     })
 
     output$instruction_text <- renderText({
-      req(result())
-      result()$instruction_text
+      req(results())
+      series_instruction_text(results())
     })
 
     output$warnings_ui <- renderUI({
-      req(result())
-      w <- result()$warnings
-      if (length(w) == 0) return(NULL)
-      tags$div(class = "alert alert-warning",
-        tags$strong("Warnings:"),
-        tags$ul(lapply(w, tags$li))
-      )
+      req(results())
+      messages_alert(series_warnings(results(), series()$grid$label),
+                     "Warnings:", "alert-warning")
     })
 
     output$details_table <- renderTable({
-      req(result())
-      res <- result()
+      req(results())
+      if (is_series(results())) return(series_details_table(results()))
+      res <- results()[[1]]
       ip <- res$input_parameters
       tm <- res$technical_metadata
       dash <- function(x) if (is.null(x) || is.na(x) || !nzchar(x)) "\u2014" else x
@@ -210,9 +224,8 @@ dry_substance_server <- function(id, memory, mw_db) {
     }, striped = TRUE, hover = TRUE, width = "100%")
 
     observeEvent(input$save_btn, {
-      req(result())
-      memory(save_to_memory(memory(), result()))
-      showNotification("Saved to memory!", type = "message", duration = 2)
+      req(results())
+      save_series_to_memory(memory, results())
     })
 
     # Restore target/volume/solvent and manual inputs to their defaults;

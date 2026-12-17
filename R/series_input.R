@@ -1,0 +1,176 @@
+# ==============================================================================
+# series_input.R
+# Series of solutions: "Target concentration" and "Final volume" accept a
+# list of values ("100, 30, 10, 6, 3"). Every combination target x volume is
+# calculated as a separate recipe (target is the outer loop, so the series
+# follows the order in which the targets were entered).
+# ==============================================================================
+
+#' Maximum number of recipes one series may produce
+MAX_SERIES_SIZE <- 100
+
+#' Placeholder / hint shown under list-capable fields
+SERIES_HINT <- paste(
+  "Several values separated by commas (e.g. 100, 30, 10) make a series:",
+  "one recipe per target \u00d7 volume combination.")
+
+#' Parse a list of positive numbers typed by the user.
+#'
+#' Values are separated by commas, semicolons or spaces; the decimal separator
+#' is a dot. A number (as sent by a numericInput or a test) is accepted as is.
+#' Repeated values are dropped (first occurrence kept).
+#' @return list(ok, values, error)
+parse_value_list <- function(x, field_name) {
+  fail <- function(msg) list(ok = FALSE, values = numeric(0), error = msg)
+  if (is.null(x) || length(x) == 0) return(fail(paste(field_name, "is required.")))
+
+  if (is.numeric(x)) {
+    vals <- as.numeric(x)
+  } else {
+    txt <- trimws(paste(as.character(x), collapse = ","))
+    tokens <- strsplit(txt, "[,;[:space:]]+")[[1]]
+    tokens <- tokens[nzchar(tokens)]
+    if (length(tokens) == 0) return(fail(paste(field_name, "is required.")))
+    vals <- suppressWarnings(as.numeric(tokens))
+    bad <- tokens[is.na(vals)]
+    if (length(bad) > 0) {
+      return(fail(paste0(
+        field_name, ": '", bad[1], "' is not a number. ",
+        "Separate several values with commas and use a dot as the decimal separator.")))
+    }
+  }
+
+  if (length(vals) == 0 || any(is.na(vals))) return(fail(paste(field_name, "is required.")))
+  if (any(!is.finite(vals))) return(fail(paste(field_name, "must be a finite number.")))
+  if (any(vals <= 0)) return(fail(paste(field_name, "must be greater than zero.")))
+  list(ok = TRUE, values = unique(vals), error = NULL)
+}
+
+#' Parse target and volume fields and build the series grid.
+#' @return list(ok, errors, grid = data.frame(target, volume, label))
+series_grid <- function(target_input, target_unit, volume_input, volume_unit) {
+  t <- parse_value_list(target_input, "Target concentration")
+  v <- parse_value_list(volume_input, "Final volume")
+  errors <- c(t$error, v$error)
+  empty <- data.frame(target = numeric(0), volume = numeric(0), label = character(0),
+                      stringsAsFactors = FALSE)
+  if (length(errors) > 0) return(list(ok = FALSE, errors = errors, grid = empty))
+
+  n <- length(t$values) * length(v$values)
+  if (n > MAX_SERIES_SIZE) {
+    return(list(ok = FALSE, grid = empty, errors = paste0(
+      "Too many combinations: ", length(t$values), " targets \u00d7 ",
+      length(v$values), " volumes = ", n, " recipes (maximum ", MAX_SERIES_SIZE, ").")))
+  }
+
+  # expand.grid varies its first argument fastest: volume inner, target outer
+  g <- expand.grid(volume = v$values, target = t$values, KEEP.OUT.ATTRS = FALSE)
+  grid <- data.frame(target = g$target, volume = g$volume, stringsAsFactors = FALSE)
+  grid$label <- paste0(num_plain_each(grid$target), " ", target_unit %||% "", ", ",
+                       num_plain_each(grid$volume), " ", volume_unit %||% "")
+  list(ok = TRUE, errors = character(0), grid = grid)
+}
+
+#' num_plain() applied element-wise (format() would align the widths)
+num_plain_each <- function(x) vapply(x, num_plain, character(1), USE.NAMES = FALSE)
+
+#' Is this a series (more than one recipe)?
+is_series <- function(results) length(results) > 1
+
+#' Merge per-recipe messages (errors or warnings) into one list.
+#' A message shared by every recipe is shown once; otherwise it is prefixed
+#' with the combinations it applies to.
+#' @param msg_lists list of character vectors, one per recipe
+#' @param labels combination labels, one per recipe
+group_series_messages <- function(msg_lists, labels) {
+  n <- length(msg_lists)
+  all_msgs <- unique(unlist(msg_lists, use.names = FALSE))
+  if (n <= 1 || length(all_msgs) == 0) return(all_msgs %||% character(0))
+  vapply(all_msgs, function(m) {
+    which_r <- which(vapply(msg_lists, function(x) m %in% x, logical(1)))
+    if (length(which_r) == n) m
+    else paste0("[", paste(labels[which_r], collapse = "; "), "] ", m)
+  }, character(1), USE.NAMES = FALSE)
+}
+
+#' Validate every combination of a series with a per-combination validator.
+#' @param validate_one function(target, volume) -> list(ok, errors)
+#' @return list(ok, errors)
+validate_series <- function(series, validate_one) {
+  if (!series$ok) return(list(ok = FALSE, errors = series$errors))
+  g <- series$grid
+  errs <- lapply(seq_len(nrow(g)), function(i) {
+    validate_one(g$target[i], g$volume[i])$errors %||% character(0)
+  })
+  errors <- group_series_messages(errs, g$label)
+  list(ok = length(errors) == 0, errors = errors)
+}
+
+#' Instruction text of one recipe or a whole series
+series_instruction_text <- function(results, show_pipettes = FALSE) {
+  if (length(results) == 1) return(recipe_text(results[[1]], show_pipettes))
+  texts <- vapply(results, function(r) sub("\\s+$", "", recipe_text(r, show_pipettes)),
+                  character(1))
+  paste(texts, collapse = "\n\n")
+}
+
+#' Warnings of one recipe or a whole series
+series_warnings <- function(results, labels) {
+  group_series_messages(lapply(results, function(r) r$warnings), labels)
+}
+
+#' Alert box listing messages (NULL when there are none)
+messages_alert <- function(msgs, title, class) {
+  if (length(msgs) == 0) return(NULL)
+  tags$div(class = paste("alert", class),
+    tags$strong(title),
+    tags$ul(lapply(msgs, tags$li))
+  )
+}
+
+#' Save every recipe of a series to memory and notify the user
+save_series_to_memory <- function(memory, results) {
+  mem <- memory()
+  for (r in results) mem <- save_to_memory(mem, r)
+  memory(mem)
+  n <- length(results)
+  showNotification(if (n == 1) "Saved to memory!" else paste0("Saved ", n, " recipes to memory!"),
+                   type = "message", duration = 2)
+}
+
+#' One-row-per-recipe overview of a series (Details panel)
+series_details_table <- function(results, show_pipettes = FALSE) {
+  vol_txt <- function(text, pipette) {
+    if (show_pipettes) volume_with_pipette(list(text = text, pipette = pipette)) else text
+  }
+  rows <- lapply(results, function(r) {
+    ip <- r$input_parameters
+    target <- paste0(num_plain(ip$target_concentration), " ", ip$target_unit)
+    vol <- format_volume(r$normalized_parameters$final_vol_L)
+    s1 <- r$steps[[1]]
+    switch(r$scenario_type,
+      multistep_dilution = data.frame(
+        Target = target, `Final Volume` = vol,
+        Steps = r$technical_metadata$n_steps,
+        `Total DF` = format_df(r$technical_metadata$total_dilution_factor),
+        `Stock Volume` = vol_txt(s1$stock_volume_fmt, s1$stock_pipette),
+        check.names = FALSE, stringsAsFactors = FALSE),
+      dry_substance = data.frame(
+        Target = target, `Final Volume` = vol,
+        `Required Mass` = format_mass(r$technical_metadata$mass_g),
+        check.names = FALSE, stringsAsFactors = FALSE),
+      data.frame(
+        Target = target, `Final Volume` = vol,
+        DF = format_df(s1$dilution_factor),
+        `Stock Volume` = vol_txt(s1$stock_volume_fmt, s1$stock_pipette),
+        `Diluent Volume` = vol_txt(s1$diluent_volume_fmt, s1$diluent_pipette),
+        check.names = FALSE, stringsAsFactors = FALSE)
+    )
+  })
+  do.call(rbind, rows)
+}
+
+#' Text field for a list of values (replaces numericInput for target/volume)
+series_text_input <- function(input_id, label, value) {
+  textInput(input_id, label, value = value, placeholder = "e.g. 100, 30, 10")
+}

@@ -35,3 +35,13 @@ manual_precision <- function(stock_sig = 3, diluent_sig = 3) {
 local_data_dir <- function(env = parent.frame()) {
   withr::local_tempdir(.local_envir = env)
 }
+
+#' Reactive arguments for the tab module servers (temporary data folder)
+module_args <- function(d = local_data_dir(parent.frame())) {
+  list(memory      = reactiveVal(init_memory()),
+       stocks_db   = reactiveVal(load_stocks_db(d)),
+       pipettes_db = reactiveVal(load_pipettes_db(d)),
+       proteins_db = reactiveVal(load_proteins_db(d)),
+       substances_db = reactiveVal(load_substances_db(d)),
+       data_dir    = d)
+}

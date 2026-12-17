@@ -1,15 +1,6 @@
 # Tab modules end-to-end with shiny::testServer: inputs -> instruction ->
 # memory, and Databases add/remove (saved to a temporary data folder).
 
-module_args <- function(d = local_data_dir(parent.frame())) {
-  list(memory      = reactiveVal(init_memory()),
-       stocks_db   = reactiveVal(load_stocks_db(d)),
-       pipettes_db = reactiveVal(load_pipettes_db(d)),
-       proteins_db = reactiveVal(load_proteins_db(d)),
-       substances_db = reactiveVal(load_substances_db(d)),
-       data_dir    = d)
-}
-
 test_that("Single Dilution tab calculates and saves to memory", {
   a <- module_args()
   testServer(single_dilution_server,

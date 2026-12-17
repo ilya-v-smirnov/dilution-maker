@@ -67,7 +67,12 @@ saved_recipes_ui <- function(id) {
           h4("Display"),
           checkboxInput(ns("show_pipettes"), "Show pipette in instruction",
                         value = FALSE),
-          checkboxInput(ns("keep_warnings"), "Keep warnings", value = TRUE)
+          checkboxInput(ns("keep_warnings"), "Keep warnings", value = TRUE),
+          checkboxInput(ns("show_consumption"), "Calculate reagent consumption",
+                        value = FALSE),
+          tags$small(class = "text-muted d-block",
+            "Totals of every stock / substance and diluent / solvent, ",
+            "shown after each recipe group (also in Word and Excel export).")
         )
       ),
       # ----- Right panel: recipe lists ---------------------------------------
@@ -123,6 +128,27 @@ saved_recipes_server <- function(id, memory) {
       )
     }
 
+    # Reagent consumption of one recipe group (shown after its recipes)
+    consumption_panel <- function(recipes) {
+      cons <- reagent_consumption(recipes)
+      if (nrow(cons) == 0) return(NULL)
+      tbl <- consumption_display_table(cons)
+      tags$div(class = "card border-info mb-3",
+        tags$div(class = "card-header bg-info-subtle fw-semibold",
+                 "Reagent consumption"),
+        tags$div(class = "card-body p-2",
+          tags$table(class = "table table-sm table-striped mb-1",
+            tags$thead(tags$tr(lapply(names(tbl), tags$th))),
+            tags$tbody(lapply(seq_len(nrow(tbl)), function(i) {
+              tags$tr(lapply(tbl[i, ], function(v) tags$td(as.character(v))))
+            }))
+          ),
+          tags$small(class = "text-muted",
+            "Exact calculated amounts, without reserve for dead volume.")
+        )
+      )
+    }
+
     # Render recipe blocks for each scenario
     render_recipe_list <- function(scenario) {
       renderUI({
@@ -164,7 +190,10 @@ saved_recipes_server <- function(id, memory) {
           )
         })
 
-        tagList(recipe_blocks)
+        tagList(
+          recipe_blocks,
+          if (isTRUE(input$show_consumption)) consumption_panel(recipes)
+        )
       })
     }
 
@@ -295,7 +324,8 @@ saved_recipes_server <- function(id, memory) {
       content = function(file) {
         export_word_document(memory(), file,
                              show_pipettes = isTRUE(input$show_pipettes),
-                             keep_warnings = isTRUE(input$keep_warnings))
+                             keep_warnings = isTRUE(input$keep_warnings),
+                             show_consumption = isTRUE(input$show_consumption))
       }
     )
 
@@ -307,7 +337,8 @@ saved_recipes_server <- function(id, memory) {
         },
         content = function(file) {
           export_scenario_excel(memory(), scenario, file,
-                                show_pipettes = isTRUE(input$show_pipettes))
+                                show_pipettes = isTRUE(input$show_pipettes),
+                                show_consumption = isTRUE(input$show_consumption))
         }
       )
     }
@@ -324,13 +355,13 @@ saved_recipes_server <- function(id, memory) {
 # ==============================================================================
 
 export_word_document <- function(memory, filepath, show_pipettes = TRUE,
-                                 keep_warnings = TRUE) {
+                                 keep_warnings = TRUE, show_consumption = FALSE) {
   if (!requireNamespace("officer", quietly = TRUE)) {
     # Fail the download explicitly instead of delivering an empty file
     stop("Package 'officer' is required for Word export.")
   }
 
-  doc <- officer::read_docx()
+  doc <- unnumber_headings(officer::read_docx())
   doc <- officer::body_add_par(doc, "Laboratory Instructions", style = "heading 1")
   doc <- officer::body_add_par(doc, paste("Generated:", format(Sys.time(), "%Y-%m-%d %H:%M")))
   doc <- officer::body_add_par(doc, "")
@@ -389,12 +420,39 @@ export_word_document <- function(memory, filepath, show_pipettes = TRUE,
 
       doc <- officer::body_add_par(doc, "")
     }
+
+    # Reagent consumption of the group, after all its recipes
+    if (show_consumption) {
+      cons <- reagent_consumption(recipes)
+      if (nrow(cons) > 0) {
+        doc <- officer::body_add_par(doc, "Reagent consumption", style = "heading 3")
+        doc <- officer::body_add_table(doc, consumption_display_table(cons),
+                                       style = "table_template")
+        doc <- officer::body_add_par(doc, "")
+      }
+    }
   }
 
   print(doc, target = filepath)
 }
 
-export_scenario_excel <- function(memory, scenario, filepath, show_pipettes = TRUE) {
+#' Remove the multi-level numbering ("1", "1.1", "1.1.1") that the default
+#' officer template attaches to its heading styles. The styles file is edited
+#' in the unpacked document folder before the document is written.
+unnumber_headings <- function(doc) {
+  path <- file.path(doc$package_dir, "word", "styles.xml")
+  if (!file.exists(path)) return(doc)
+  xml <- paste(readLines(path, warn = FALSE, encoding = "UTF-8"), collapse = "\n")
+  # every paragraph style named "heading N": drop its <w:numPr> block
+  xml <- gsub(
+    '(?s)(<w:style [^>]*w:type="paragraph"[^>]*>(?:(?!</w:style>).)*?<w:name w:val="heading \\d"/>(?:(?!</w:style>).)*?)<w:numPr>.*?</w:numPr>',
+    "\\1", xml, perl = TRUE)
+  writeLines(xml, path, useBytes = TRUE)
+  doc
+}
+
+export_scenario_excel <- function(memory, scenario, filepath, show_pipettes = TRUE,
+                                  show_consumption = FALSE) {
   if (!requireNamespace("openxlsx", quietly = TRUE)) {
     stop("Package 'openxlsx' is required for Excel export.")
   }
@@ -473,5 +531,19 @@ export_scenario_excel <- function(memory, scenario, filepath, show_pipettes = TR
   openxlsx::addWorksheet(wb, sheet_name)
   openxlsx::writeData(wb, sheet_name, df)
   openxlsx::setColWidths(wb, sheet_name, cols = seq_len(ncol(df)), widths = "auto")
+
+  # Reagent consumption on its own sheet (numeric totals for further use)
+  if (show_consumption) {
+    cons <- reagent_consumption(recipes)
+    if (nrow(cons) > 0) {
+      tbl <- consumption_display_table(cons)
+      tbl$Amount <- ifelse(cons$kind == "mass", cons$amount * 1e3, cons$amount * 1e6)
+      tbl$Amount_Unit <- ifelse(cons$kind == "mass", "mg", "\u00b5l")
+      openxlsx::addWorksheet(wb, "Reagent consumption")
+      openxlsx::writeData(wb, "Reagent consumption", tbl)
+      openxlsx::setColWidths(wb, "Reagent consumption", cols = seq_len(ncol(tbl)),
+                             widths = "auto")
+    }
+  }
   openxlsx::saveWorkbook(wb, filepath, overwrite = TRUE)
 }

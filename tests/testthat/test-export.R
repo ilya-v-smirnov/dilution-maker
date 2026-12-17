@@ -44,3 +44,19 @@ test_that("Excel export has scenario-specific columns", {
   export_scenario_excel(init_memory(), "multistep_dilution", f3)   # nothing saved
   expect_equal(names(readxl::read_excel(f3)), "Note")
 })
+
+test_that("Word export headings carry no multi-level numbering", {
+  f <- withr::local_tempfile(fileext = ".docx")
+  export_word_document(saved_memory(), f, show_consumption = TRUE)
+  x <- withr::local_tempdir()
+  utils::unzip(f, exdir = x)
+  styles <- paste(readLines(file.path(x, "word", "styles.xml"), warn = FALSE), collapse = "")
+  headings <- regmatches(styles, gregexpr(
+    '(?s)<w:style [^>]*>(?:(?!</w:style>).)*?<w:name w:val="heading \\d"/>.*?</w:style>',
+    styles, perl = TRUE))[[1]]
+  expect_length(headings, 3)
+  expect_false(any(grepl("numPr", headings, fixed = TRUE)))
+  # the document itself is still readable, headings keep their style
+  s <- officer::docx_summary(officer::read_docx(f))
+  expect_equal(s$style_name[s$text == "Single Dilution"], "heading 2")
+})

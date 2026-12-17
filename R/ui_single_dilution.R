@@ -41,17 +41,16 @@ single_dilution_ui <- function(id) {
                                   choices = ALL_CONC_UNITS, selected = "mg/ml"))
           ),
           fluidRow(
-            column(9, numericInput(ns("target_val"), "Target concentration",
-                                   value = 10, min = 0, step = 0.1)),
+            column(9, series_text_input(ns("target_val"), "Target concentration", "10")),
             column(3, selectInput(ns("target_unit"), "\u00a0",
                                   choices = ALL_CONC_UNITS, selected = "\u00b5g/ml"))
           ),
           fluidRow(
-            column(9, numericInput(ns("final_vol"), "Final volume",
-                                   value = 10, min = 0, step = 0.1)),
+            column(9, series_text_input(ns("final_vol"), "Final volume", "10")),
             column(3, selectInput(ns("final_vol_unit"), "\u00a0",
                                   choices = VOLUME_UNITS, selected = "ml"))
           ),
+          tags$small(class = "text-muted d-block mb-2", SERIES_HINT),
           textInput(ns("diluent"), "Diluent", value = "PBS"),
           checkboxInput(ns("use_approx"), "Use approximation when DF > 100", value = TRUE)
         ),
@@ -162,17 +161,25 @@ single_dilution_server <- function(id, memory, stocks_db, pipettes_db) {
       }
     })
 
-    # --- Input validation (errors are shown to the user) ---
-    validation <- reactive({
-      validate_single_dilution(
-        stock_input()$val, stock_input()$unit,
-        input$target_val, input$target_unit,
-        input$final_vol, input$final_vol_unit
-      )
+    # --- Series: every target x volume combination ---
+    series <- reactive({
+      series_grid(input$target_val, input$target_unit,
+                  input$final_vol, input$final_vol_unit)
     })
 
-    # --- Reactive calculation ---
-    result <- reactive({
+    # --- Input validation (errors are shown to the user) ---
+    validation <- reactive({
+      validate_series(series(), function(target, volume) {
+        validate_single_dilution(
+          stock_input()$val, stock_input()$unit,
+          target, input$target_unit,
+          volume, input$final_vol_unit
+        )
+      })
+    })
+
+    # --- Reactive calculation: one result per combination ---
+    results <- reactive({
       val <- validation()
       req(val$ok)
 
@@ -181,50 +188,47 @@ single_dilution_server <- function(id, memory, stocks_db, pipettes_db) {
         req(selected_stock())
       }
 
-      calculate_single_dilution(
-        stock_val      = stock_input()$val,
-        stock_unit     = stock_input()$unit,
-        target_val     = input$target_val,
-        target_unit    = input$target_unit,
-        final_vol      = input$final_vol,
-        final_vol_unit = input$final_vol_unit,
-        diluent        = input$diluent,
-        solution_name  = effective_solution_name(),
-        use_approximation = input$use_approx,
-        precision      = precision()
-      )
+      g <- series()$grid
+      lapply(seq_len(nrow(g)), function(i) {
+        calculate_single_dilution(
+          stock_val      = stock_input()$val,
+          stock_unit     = stock_input()$unit,
+          target_val     = g$target[i],
+          target_unit    = input$target_unit,
+          final_vol      = g$volume[i],
+          final_vol_unit = input$final_vol_unit,
+          diluent        = input$diluent,
+          solution_name  = effective_solution_name(),
+          use_approximation = input$use_approx,
+          precision      = precision()
+        )
+      })
     })
 
     output$instruction_text <- renderText({
-      req(result())
-      recipe_text(result(), precision()$show_pipettes)
+      req(results())
+      series_instruction_text(results(), precision()$show_pipettes)
     })
 
     # Show why nothing is calculated (e.g. stock below target, incompatible units)
     output$errors_ui <- renderUI({
       val <- validation()
       if (isTRUE(val$ok)) return(NULL)
-      tags$div(class = "alert alert-danger",
-        tags$strong("Cannot calculate:"),
-        tags$ul(lapply(val$errors, tags$li))
-      )
+      messages_alert(val$errors, "Cannot calculate:", "alert-danger")
     })
 
     output$warnings_ui <- renderUI({
-      req(result())
-      w <- result()$warnings
-      if (length(w) == 0) return(NULL)
-      tags$div(class = "alert alert-warning",
-        tags$strong("Warnings:"),
-        tags$ul(lapply(w, tags$li))
-      )
+      req(results())
+      messages_alert(series_warnings(results(), series()$grid$label),
+                     "Warnings:", "alert-warning")
     })
 
     output$details_table <- renderTable({
-      req(result())
-      res <- result()
-      s <- res$steps[[1]]
+      req(results())
       show_pip <- isTRUE(precision()$show_pipettes)
+      if (is_series(results())) return(series_details_table(results(), show_pip))
+      res <- results()[[1]]
+      s <- res$steps[[1]]
       vol_txt <- function(text, pipette) {
         if (show_pip) volume_with_pipette(list(text = text, pipette = pipette)) else text
       }
@@ -243,9 +247,8 @@ single_dilution_server <- function(id, memory, stocks_db, pipettes_db) {
     }, striped = TRUE, hover = TRUE, width = "100%")
 
     observeEvent(input$save_btn, {
-      req(result())
-      memory(save_to_memory(memory(), result()))
-      showNotification("Saved to memory!", type = "message", duration = 2)
+      req(results())
+      save_series_to_memory(memory, results())
     })
 
     # Restore all inputs to their defaults

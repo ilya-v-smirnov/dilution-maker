@@ -57,17 +57,16 @@ mw_based_ui <- function(id) {
                                   choices = ALL_CONC_UNITS, selected = "mg/ml"))
           ),
           fluidRow(
-            column(9, numericInput(ns("target_val"), "Target concentration",
-                                   value = 600, min = 0, step = 0.1)),
+            column(9, series_text_input(ns("target_val"), "Target concentration", "600")),
             column(3, selectInput(ns("target_unit"), "\u00a0",
                                   choices = ALL_CONC_UNITS, selected = "nM"))
           ),
           fluidRow(
-            column(9, numericInput(ns("final_vol"), "Final volume",
-                                   value = 100, min = 0, step = 0.1)),
+            column(9, series_text_input(ns("final_vol"), "Final volume", "100")),
             column(3, selectInput(ns("final_vol_unit"), "\u00a0",
                                   choices = VOLUME_UNITS, selected = "\u00b5l"))
           ),
+          tags$small(class = "text-muted d-block mb-2", SERIES_HINT),
           textInput(ns("diluent"), "Diluent", value = "PBS")
         ),
         volume_precision_ui(ns)
@@ -75,6 +74,7 @@ mw_based_ui <- function(id) {
       column(8,
         wellPanel(
           h4("Result"),
+          uiOutput(ns("errors_ui")),
           uiOutput(ns("negative_diluent_ui")),
           uiOutput(ns("warnings_ui")),
           verbatimTextOutput(ns("instruction_text")),
@@ -247,7 +247,21 @@ mw_based_server <- function(id, memory, mw_db, stocks_db, pipettes_db) {
       base
     })
 
-    result <- reactive({
+    # --- Series: every target x volume combination ---
+    series <- reactive({
+      series_grid(input$target_val, input$target_unit,
+                  input$final_vol, input$final_vol_unit)
+    })
+
+    # Errors in the target / volume fields (stock problems are reported in
+    # stock_match_msg, a missing MW in mw_display)
+    output$errors_ui <- renderUI({
+      sr <- series()
+      if (isTRUE(sr$ok)) return(NULL)
+      messages_alert(sr$errors, "Cannot calculate:", "alert-danger")
+    })
+
+    results <- reactive({
       info <- current_mw()
       req(info$mw)
       req(!is.na(info$mw), info$mw > 0)
@@ -257,60 +271,72 @@ mw_based_server <- function(id, memory, mw_db, stocks_db, pipettes_db) {
       }
       stock <- stock_input()
       req(get_conc_type(stock$unit) != "unknown")   # reported in stock_match_msg
-      req(stock$val, input$target_val, input$final_vol)
-      req(stock$val > 0, input$target_val > 0, input$final_vol > 0)
+      req(stock$val, stock$val > 0)
+      sr <- series()
+      req(sr$ok)
       prec <- precision()
 
-      calculate_mw_based_preparation(
-        substance         = effective_substance_label(),
-        mw                = info$mw,
-        mw_source         = info$source,
-        stock_val         = stock$val,
-        stock_unit        = stock$unit,
-        target_val        = input$target_val,
-        target_unit       = input$target_unit,
-        final_vol         = input$final_vol,
-        final_vol_unit    = input$final_vol_unit,
-        diluent           = input$diluent,
-        precision         = prec
-      )
+      g <- sr$grid
+      lapply(seq_len(nrow(g)), function(i) {
+        calculate_mw_based_preparation(
+          substance         = effective_substance_label(),
+          mw                = info$mw,
+          mw_source         = info$source,
+          stock_val         = stock$val,
+          stock_unit        = stock$unit,
+          target_val        = g$target[i],
+          target_unit       = input$target_unit,
+          final_vol         = g$volume[i],
+          final_vol_unit    = input$final_vol_unit,
+          diluent           = input$diluent,
+          precision         = prec
+        )
+      })
+    })
+
+    # Combinations whose diluent volume is negative (stock below target)
+    negative_labels <- reactive({
+      neg <- vapply(results(), function(r)
+        isTRUE(r$steps[[1]]$diluent_volume_L < 0), logical(1))
+      series()$grid$label[neg]
     })
 
     output$instruction_text <- renderText({
-      req(result())
-      recipe_text(result(), precision()$show_pipettes)
+      req(results())
+      series_instruction_text(results(), precision()$show_pipettes)
     })
-    
+
     # Prominent visual alert if diluent volume is negative
     output$negative_diluent_ui <- renderUI({
-        req(result())
-        s <- result()$steps[[1]]
-        if (is.null(s$diluent_volume_L) || s$diluent_volume_L >= 0) return(NULL)
+        req(results())
+        neg <- negative_labels()
+        if (length(neg) == 0) return(NULL)
+        what <- if (is_series(results())) {
+          paste0(" for ", paste(neg, collapse = "; "))
+        } else {
+          paste0(" (", format_volume(results()[[1]]$steps[[1]]$diluent_volume_L), ")")
+        }
         tags$div(class = "alert alert-danger",
                  tags$strong("Impossible dilution: "),
-                 "diluent volume is negative (",
-                 format_volume(s$diluent_volume_L),
-                 "). Stock concentration is lower than target \u2014 a more concentrated stock is required."
+                 "diluent volume is negative", what,
+                 ". Stock concentration is lower than target \u2014 a more concentrated stock is required."
         )
     })
 
     output$warnings_ui <- renderUI({
-      req(result())
-      w <- result()$warnings
+      req(results())
       # Skip the negative-diluent warning here (already shown in red alert above)
-      w <- w[!grepl("^Negative diluent volume", w)]
-      if (length(w) == 0) return(NULL)
-      tags$div(class = "alert alert-warning",
-        tags$strong("Warnings:"),
-        tags$ul(lapply(w, tags$li))
-      )
+      w <- lapply(results(), function(r) r$warnings[!grepl("^Negative diluent volume", r$warnings)])
+      messages_alert(group_series_messages(w, series()$grid$label),
+                     "Warnings:", "alert-warning")
     })
 
     output$details_table <- renderTable({
-      req(result())
-      res <- result()
-      s <- res$steps[[1]]
+      req(results())
       show_pip <- isTRUE(precision()$show_pipettes)
+      if (is_series(results())) return(series_details_table(results(), show_pip))
+      res <- results()[[1]]
+      s <- res$steps[[1]]
       vol_txt <- function(text, pipette) {
         if (show_pip) volume_with_pipette(list(text = text, pipette = pipette)) else text
       }
@@ -330,14 +356,13 @@ mw_based_server <- function(id, memory, mw_db, stocks_db, pipettes_db) {
     }, striped = TRUE, hover = TRUE, width = "100%")
 
     observeEvent(input$save_btn, {
-      req(result())
-      if (isTRUE(result()$steps[[1]]$diluent_volume_L < 0)) {
+      req(results())
+      if (length(negative_labels()) > 0) {
         showNotification("Impossible dilution \u2014 recipe not saved.",
                          type = "error", duration = 4)
         return()
       }
-      memory(save_to_memory(memory(), result()))
-      showNotification("Saved to memory!", type = "message", duration = 2)
+      save_series_to_memory(memory, results())
     })
 
     # Restore concentrations, volumes, precision and stock/manual inputs to

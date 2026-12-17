@@ -66,6 +66,16 @@ to weigh is **corrected for purity** (an empty purity counts as 100%).
 
 ![Dry Substance](docs/screenshots/dry_substance.png)
 
+### Series of solutions
+
+In all four calculation tabs, **Target concentration** and **Final volume**
+accept a list of values separated by commas (a dot is the decimal
+separator), e.g. `100, 30, 10, 6, 3`. Every combination target × volume
+becomes a separate recipe, in the order the targets were entered (at most
+100 recipes); *Save to Memory* saves all of them. If any combination is
+impossible (e.g. a target above the stock), nothing is calculated and the
+error names that combination.
+
 ### Volume Precision
 
 Single Dilution, Multi-Step Planner and MW-Based Preparation share a
@@ -82,6 +92,15 @@ Single Dilution, Multi-Step Planner and MW-Based Preparation share a
 Every calculation can be saved to the session memory. Saved recipes are
 grouped by scenario, can be reordered (Up/Down) or sorted by name, target
 concentration and final volume, and exported to Word or Excel.
+
+With **Calculate reagent consumption** (*Display* panel) each recipe group
+ends with the total volume of every stock (or mass of every dry substance)
+and of every diluent / solvent. A stock is identified by its name and
+concentration; diluent names are matched case-insensitively. Components are
+listed in the order of the recipes in the group (stocks first), so they
+follow manual reordering and sorting. Totals are exact calculated amounts,
+without a dead-volume reserve; in a multi-step plan only step 1 uses the
+stock, and diluent is summed over all steps.
 
 ![Saved Recipes](docs/screenshots/saved_recipes.png)
 
@@ -189,11 +208,13 @@ enabled pipettes and masses below 1 mg or 1 µg.
 From the **Saved Recipes** tab:
 
 - **Export All (Word)** – one `.docx` (`lab_instructions_<date>_<time>.docx`)
-  with all saved instructions grouped by scenario, optionally with pipette names and warnings.
+  with all saved instructions grouped by scenario, optionally with pipette
+  names, warnings and the reagent consumption of each group.
 - **Excel** – one `.xlsx` per scenario (e.g.
   `dry_substance_preparation_20261114_175300.xlsx`) with the instruction text
   and the input parameters (MW and its source, supplier, purity, catalogue number,
-  purity-corrected mass, volume precision settings).
+  purity-corrected mass, volume precision settings); with reagent consumption
+  on, an extra *Reagent consumption* sheet (amounts in µl or mg).
 
 ![Word export](docs/screenshots/word_export.png)
 
@@ -254,6 +275,8 @@ R/
 ├── validation.R          input checks and warnings
 ├── mw_database.R         database files: load, save, create missing
 ├── memory_manager.R      saved recipes, ordering and sorting
+├── series_input.R        lists of targets / volumes (series of recipes)
+├── reagent_consumption.R totals per stock / diluent of a recipe group
 └── ui_*.R                one Shiny module per tab (+ volume precision panel)
 data/                     databases (see above)
 tests/testthat/           test suite
@@ -269,9 +292,10 @@ technical metadata), which is used for display, memory, and export.
 
 ## Tests
 
-The `tests/testthat` suite (386 checks) covers unit conversion, formatting,
+The `tests/testthat` suite (461 checks) covers unit conversion, formatting,
 all calculation scenarios with hand-calculated reference values, pipette
-selection, saved recipes, database files, Word/Excel export, and every tab
+selection, series input, reagent consumption, saved recipes, database
+files, Word/Excel export, and every tab
 through `shiny::testServer`. Tests run in temporary folders and never modify
 `data/`.
 

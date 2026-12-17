@@ -39,17 +39,16 @@ multistep_dilution_ui <- function(id) {
                                   choices = ALL_CONC_UNITS, selected = "mg/ml"))
           ),
           fluidRow(
-            column(9, numericInput(ns("target_val"), "Target concentration",
-                                   value = 1, min = 0, step = 0.001)),
+            column(9, series_text_input(ns("target_val"), "Target concentration", "1")),
             column(3, selectInput(ns("target_unit"), "\u00a0",
                                   choices = ALL_CONC_UNITS, selected = "ng/ml"))
           ),
           fluidRow(
-            column(9, numericInput(ns("final_vol"), "Final volume",
-                                   value = 10, min = 0, step = 0.1)),
+            column(9, series_text_input(ns("final_vol"), "Final volume", "10")),
             column(3, selectInput(ns("final_vol_unit"), "\u00a0",
                                   choices = VOLUME_UNITS, selected = "ml"))
           ),
+          tags$small(class = "text-muted d-block mb-2", SERIES_HINT),
           textInput(ns("diluent"), "Diluent", value = "PBS"),
           hr(),
           h5("Planner Settings"),
@@ -179,13 +178,21 @@ multistep_dilution_server <- function(id, memory, stocks_db, pipettes_db) {
       }
     })
 
+    # --- Series: every target x volume combination ---
+    series <- reactive({
+      series_grid(input$target_val, input$target_unit,
+                  input$final_vol, input$final_vol_unit)
+    })
+
     # --- Input validation (errors are shown to the user) ---
     validation <- reactive({
-      val <- validate_single_dilution(
-        stock_input()$val, stock_input()$unit,
-        input$target_val, input$target_unit,
-        input$final_vol, input$final_vol_unit
-      )
+      val <- validate_series(series(), function(target, volume) {
+        validate_single_dilution(
+          stock_input()$val, stock_input()$unit,
+          target, input$target_unit,
+          volume, input$final_vol_unit
+        )
+      })
       errors <- val$errors
       if (is.null(input$max_df) || is.na(input$max_df) || input$max_df <= 1) {
         errors <- c(errors, "Max DF per step must be greater than 1.")
@@ -196,7 +203,7 @@ multistep_dilution_server <- function(id, memory, stocks_db, pipettes_db) {
       )) {
         if (!check$ok) errors <- c(errors, check$msg)
       }
-      list(ok = length(errors) == 0, errors = errors, warnings = val$warnings)
+      list(ok = length(errors) == 0, errors = errors)
     })
 
     # Pipette mode: smallest enabled pipette's minimum; otherwise the field
@@ -206,7 +213,7 @@ multistep_dilution_server <- function(id, memory, stocks_db, pipettes_db) {
       else input$min_pipette
     })
 
-    result <- reactive({
+    results <- reactive({
       val <- validation()
       req(val$ok)
 
@@ -214,52 +221,49 @@ multistep_dilution_server <- function(id, memory, stocks_db, pipettes_db) {
         req(selected_stock())
       }
 
-      plan_multistep_dilution(
-        stock_val      = stock_input()$val,
-        stock_unit     = stock_input()$unit,
-        target_val     = input$target_val,
-        target_unit    = input$target_unit,
-        final_vol      = input$final_vol,
-        final_vol_unit = input$final_vol_unit,
-        diluent        = input$diluent,
-        solution_name  = effective_solution_name(),
-        max_df_per_step             = input$max_df,
-        min_pipette_vol_ul          = effective_min_pipette(),
-        preferred_intermediate_vol_ul = input$intermediate_vol,
-        precision      = precision()
-      )
+      g <- series()$grid
+      lapply(seq_len(nrow(g)), function(i) {
+        plan_multistep_dilution(
+          stock_val      = stock_input()$val,
+          stock_unit     = stock_input()$unit,
+          target_val     = g$target[i],
+          target_unit    = input$target_unit,
+          final_vol      = g$volume[i],
+          final_vol_unit = input$final_vol_unit,
+          diluent        = input$diluent,
+          solution_name  = effective_solution_name(),
+          max_df_per_step             = input$max_df,
+          min_pipette_vol_ul          = effective_min_pipette(),
+          preferred_intermediate_vol_ul = input$intermediate_vol,
+          precision      = precision()
+        )
+      })
     })
 
     output$instruction_text <- renderText({
-      req(result())
-      recipe_text(result(), precision()$show_pipettes)
+      req(results())
+      series_instruction_text(results(), precision()$show_pipettes)
     })
 
     # Show why nothing is calculated (e.g. stock below target, incompatible units)
     output$errors_ui <- renderUI({
       val <- validation()
       if (isTRUE(val$ok)) return(NULL)
-      tags$div(class = "alert alert-danger",
-        tags$strong("Cannot calculate:"),
-        tags$ul(lapply(val$errors, tags$li))
-      )
+      messages_alert(val$errors, "Cannot calculate:", "alert-danger")
     })
 
     output$warnings_ui <- renderUI({
-      req(result())
-      w <- result()$warnings
-      if (length(w) == 0) return(NULL)
-      tags$div(class = "alert alert-warning",
-        tags$strong("Warnings:"),
-        tags$ul(lapply(w, tags$li))
-      )
+      req(results())
+      messages_alert(series_warnings(results(), series()$grid$label),
+                     "Warnings:", "alert-warning")
     })
 
     output$steps_table <- renderTable({
-      req(result())
-      steps <- result()$steps
-      conc_type <- result()$normalized_parameters$conc_type
+      req(results())
       show_pip <- isTRUE(precision()$show_pipettes)
+      if (is_series(results())) return(series_details_table(results(), show_pip))
+      steps <- results()[[1]]$steps
+      conc_type <- results()[[1]]$normalized_parameters$conc_type
       vol_txt <- function(text, pipette) {
         if (show_pip) volume_with_pipette(list(text = text, pipette = pipette)) else text
       }
@@ -279,9 +283,8 @@ multistep_dilution_server <- function(id, memory, stocks_db, pipettes_db) {
     }, striped = TRUE, hover = TRUE, width = "100%")
 
     observeEvent(input$save_btn, {
-      req(result())
-      memory(save_to_memory(memory(), result()))
-      showNotification("Saved to memory!", type = "message", duration = 2)
+      req(results())
+      save_series_to_memory(memory, results())
     })
 
     # Restore all inputs to their defaults
