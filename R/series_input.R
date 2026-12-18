@@ -193,7 +193,7 @@ series_totals_row <- function(results, columns) {
 SERIES_TOTAL_CSS <- paste(
   ".series-total table tbody tr:last-child td {",
   "  font-weight: bold;",
-  "  border-top: 2px solid #000 !important;",
+  "  border-top: 3px solid #555 !important;",
   "}", sep = "\n")
 
 #' Mark a table output (id inside the module) as ending with a Total row
