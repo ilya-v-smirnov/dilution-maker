@@ -104,6 +104,14 @@ stock, and diluent is summed over all steps.
 
 ![Saved Recipes](docs/screenshots/saved_recipes.png)
 
+**History panel.** The **History** tab on the right edge of the window (on
+every tab) slides out a panel over the page with all saved recipes, sorted
+by the time they were saved (*Newest first* by default, or *Oldest first*;
+numbers always follow the order of saving): name, type, target concentration, final volume and
+diluent, with a counter per recipe type and a filter. It is a quick reminder
+of what is already saved and what is still to be done. Close it with ✕,
+the History tab or Esc.
+
 ### Databases
 
 Molecular weights, available stocks and pipettes are edited inside the app
@@ -277,7 +285,8 @@ R/
 ├── memory_manager.R      saved recipes, ordering and sorting
 ├── series_input.R        lists of targets / volumes (series of recipes)
 ├── reagent_consumption.R totals per stock / diluent of a recipe group
-└── ui_*.R                one Shiny module per tab (+ volume precision panel)
+└── ui_*.R                one Shiny module per tab (+ volume precision panel,
+                          history panel)
 data/                     databases (see above)
 tests/testthat/           test suite
 setup.R, run_app.R        install packages, start the app
