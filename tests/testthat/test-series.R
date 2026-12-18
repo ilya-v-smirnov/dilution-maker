@@ -128,3 +128,25 @@ test_that("Multi-Step and Dry Substance tabs calculate series", {
     expect_length(a$memory()$dry_substance, 4)
   })
 })
+
+test_that("series overview ends with a Total row of volumes / masses", {
+  res <- lapply(c(10, 20), function(t)
+    calculate_single_dilution(1, "mg/ml", t, UGML, 1, "ml", use_approximation = FALSE))
+  tbl <- series_details_table(res)
+  expect_equal(nrow(tbl), 3)
+  expect_equal(unname(unlist(tbl[3, ])),
+               c("Total", "2 ml", "", paste0("30 ", UL), "1.97 ml"))
+  # a single recipe gets no Total row
+  expect_equal(nrow(series_details_table(res[1])), 1)
+
+  ms <- lapply(c(1, 10), function(t)
+    plan_multistep_dilution(10, "mg/ml", t, "ng/ml", 10, "ml"))
+  mt <- series_details_table(ms)
+  expect_equal(mt$Target[3], "Total")
+  expect_equal(mt$Steps[3], "")
+  expect_equal(mt$`Total DF`[3], "")
+
+  dry <- lapply(c(100, 50), function(v) calculate_dry_substance("NaCl", 58.44, 1, "M", v, "ml"))
+  dt <- series_details_table(dry)
+  expect_equal(unname(unlist(dt[3, ])), c("Total", "150 ml", "8.77 g"))
+})

@@ -20,6 +20,7 @@ init_data_files("data")
 
 ui <- tagList(
   useShinyjs(),
+  tags$head(tags$style(HTML(SERIES_TOTAL_CSS))),
   navbarPage(
     title = "Lab Dilution Planner",
     theme = bslib::bs_theme(version = 5, bootswatch = "flatly"),

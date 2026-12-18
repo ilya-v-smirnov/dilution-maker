@@ -167,7 +167,40 @@ series_details_table <- function(results, show_pipettes = FALSE) {
         check.names = FALSE, stringsAsFactors = FALSE)
     )
   })
-  do.call(rbind, rows)
+  tbl <- do.call(rbind, rows)
+  if (length(results) > 1) tbl <- rbind(tbl, series_totals_row(results, names(tbl)))
+  tbl
+}
+
+#' "Total" row of a series overview: sums of the additive columns (volumes,
+#' masses) from the exact calculated amounts; concentrations, dilution
+#' factors and step counts are not additive and stay empty.
+series_totals_row <- function(results, columns) {
+  total <- function(f) sum(vapply(results, function(r) max(as.numeric(f(r)), 0), numeric(1)))
+  values <- list(
+    Target           = "Total",
+    `Final Volume`   = format_volume(total(function(r) r$normalized_parameters$final_vol_L)),
+    `Stock Volume`   = format_volume(total(function(r) r$steps[[1]]$stock_volume_L)),
+    `Diluent Volume` = format_volume(total(function(r) r$steps[[1]]$diluent_volume_L)),
+    `Required Mass`  = format_mass(total(function(r) r$technical_metadata$mass_g))
+  )
+  row <- lapply(columns, function(col) values[[col]] %||% "")
+  as.data.frame(setNames(row, columns), check.names = FALSE, stringsAsFactors = FALSE)
+}
+
+#' Style of the Total row: a table output marked with the "series-total"
+#' class shows its last row in bold, separated by a line
+SERIES_TOTAL_CSS <- paste(
+  ".series-total table tbody tr:last-child td {",
+  "  font-weight: bold;",
+  "  border-top: 2px solid #000 !important;",
+  "}", sep = "\n")
+
+#' Mark a table output (id inside the module) as ending with a Total row
+#' when it shows a series; call it from the table's render function
+mark_series_total <- function(output_id, results) {
+  shinyjs::toggleClass(id = output_id, class = "series-total",
+                       condition = is_series(results))
 }
 
 #' Text field for a list of values (replaces numericInput for target/volume)

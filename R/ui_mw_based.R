@@ -334,6 +334,7 @@ mw_based_server <- function(id, memory, mw_db, stocks_db, pipettes_db) {
     output$details_table <- renderTable({
       req(results())
       show_pip <- isTRUE(precision()$show_pipettes)
+      mark_series_total("details_table", results())
       if (is_series(results())) return(series_details_table(results(), show_pip))
       res <- results()[[1]]
       s <- res$steps[[1]]

@@ -261,6 +261,7 @@ multistep_dilution_server <- function(id, memory, stocks_db, pipettes_db) {
     output$steps_table <- renderTable({
       req(results())
       show_pip <- isTRUE(precision()$show_pipettes)
+      mark_series_total("steps_table", results())
       if (is_series(results())) return(series_details_table(results(), show_pip))
       steps <- results()[[1]]$steps
       conc_type <- results()[[1]]$normalized_parameters$conc_type

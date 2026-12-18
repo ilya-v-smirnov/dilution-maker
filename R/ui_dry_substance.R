@@ -198,6 +198,7 @@ dry_substance_server <- function(id, memory, mw_db) {
 
     output$details_table <- renderTable({
       req(results())
+      mark_series_total("details_table", results())
       if (is_series(results())) return(series_details_table(results()))
       res <- results()[[1]]
       ip <- res$input_parameters
