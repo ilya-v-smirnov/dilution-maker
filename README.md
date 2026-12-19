@@ -220,7 +220,7 @@ displayed values are rounded.
 | Molar → mass | C [g/L] = C [mol/L] × MW [g/mol] |
 | Mass of powder | m = C × V × MW / (purity / 100); for mass targets m = C × V / (purity / 100) |
 
-**Approximation for large dilutions.** When DF > 100, the stock volume is
+**Approximation for large dilutions.** When DF > 150, the stock volume is
 negligible and the diluent volume is taken equal to the final volume
 (`10 ml / 170 = 58.8 µl stock + 10 ml PBS`). In Single Dilution this can be
 switched off; the instruction then shows the exact diluent volume.

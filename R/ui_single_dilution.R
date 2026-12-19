@@ -52,7 +52,9 @@ single_dilution_ui <- function(id) {
           ),
           tags$small(class = "text-muted d-block mb-2", SERIES_HINT),
           textInput(ns("diluent"), "Diluent", value = "PBS"),
-          checkboxInput(ns("use_approx"), "Use approximation when DF > 100", value = TRUE)
+          checkboxInput(ns("use_approx"),
+                        paste0("Use approximation when DF > ", APPROX_DF_THRESHOLD),
+                        value = TRUE)
         ),
         volume_precision_ui(ns)
       ),

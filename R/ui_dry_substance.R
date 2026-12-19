@@ -13,6 +13,8 @@ dry_substance_ui <- function(id) {
         wellPanel(
           h4("Substance"),
           # MW source choices will be updated dynamically from sheet names
+          # slightly wider gap between the inline MW source options
+          inline_radio_gap(ns("mw_source"), "1rem"),
           radioButtons(ns("mw_source"), "MW source:",
             choices = c("Common substances" = "Common substances",
                         "Custom substances" = "Custom substances",

@@ -1,6 +1,6 @@
 # Single-step dilution, C1V1 = C2V2. Expected values are calculated by hand.
 
-test_that("DF = 100 is diluted exactly (approximation only above 100x)", {
+test_that("DF = 100 is diluted exactly (approximation only above 150x)", {
   # 1 mg/ml -> 10 µg/ml in 1 ml: DF 100; stock = 1 ml / 100 = 10 µl; diluent = 990 µl
   r <- calculate_single_dilution(1, "mg/ml", 10, UGML, 1, "ml",
                                  diluent = "PBS", solution_name = "IgG")
@@ -14,7 +14,18 @@ test_that("DF = 100 is diluted exactly (approximation only above 100x)", {
   expect_length(r$warnings, 0)
 })
 
-test_that("approximation ignores the stock volume when DF > 100 (spec example)", {
+test_that("DF up to 150 is diluted exactly", {
+  # 1.5 mg/ml -> 10 µg/ml in 3 ml: DF 150; stock = 20 µl; diluent = 2.98 ml
+  r <- calculate_single_dilution(1.5, "mg/ml", 10, UGML, 3, "ml")
+  expect_false(r$technical_metadata$approximation_used)
+  expect_equal(r$steps[[1]]$diluent_volume_L, 3e-3 - 2e-5)
+  expect_false(any(grepl("Approximation", r$warnings)))
+  # DF 120: also exact (was approximated with the former 100x threshold)
+  r2 <- calculate_single_dilution(1.2, "mg/ml", 10, UGML, 3, "ml")
+  expect_false(r2$technical_metadata$approximation_used)
+})
+
+test_that("approximation ignores the stock volume when DF > 150 (spec example)", {
   # 1.7 mg/ml -> 10 µg/ml in 10 ml: DF 170; stock = 10 ml / 170 = 58.8235 µl; diluent = 10 ml
   r <- calculate_single_dilution(1.7, "mg/ml", 10, UGML, 10, "ml", solution_name = "antibody")
   s <- r$steps[[1]]
@@ -24,7 +35,7 @@ test_that("approximation ignores the stock volume when DF > 100 (spec example)",
   expect_true(r$technical_metadata$approximation_used)
   expect_equal(r$instruction_text,
                paste0("10 ", UGML, " antibody in PBS\n58.8 ", UL, " stock + 10 ml PBS | DF: 170x"))
-  expect_true(any(grepl("Approximation used", r$warnings)))
+  expect_true(any(grepl("Approximation used (DF = 170x > 150x)", r$warnings, fixed = TRUE)))
 })
 
 test_that("exact mode subtracts the stock volume from the final volume", {

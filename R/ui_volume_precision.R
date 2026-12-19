@@ -50,6 +50,15 @@ PRECISION_DIALOG_JS <- "
 })();
 "
 
+#' Style tag widening the gap between the options of an inline radioButtons.
+#' The gap is put after each option (not before), so options that wrap onto
+#' the next line in a narrow window stay aligned on the left.
+inline_radio_gap <- function(input_id, gap = "1.5rem") {
+  tags$style(HTML(paste0(
+    "#", input_id, " .radio-inline:not(:last-child) { margin-right: ", gap, "; }\n",
+    "#", input_id, " .radio-inline + .radio-inline { margin-left: 0; }")))
+}
+
 #' Volume Precision panel (call inside a module UI)
 volume_precision_ui <- function(ns, panel_id = "precision_panel") {
   mode_is <- function(m) paste0("input['", ns("precision_mode"), "'] == '", m, "'")
@@ -59,8 +68,7 @@ volume_precision_ui <- function(ns, panel_id = "precision_panel") {
     singleton(tags$head(tags$script(HTML(PRECISION_DIALOG_JS)))),
     h4("Volume Precision"),
     # extra horizontal gap between the two inline mode options
-    tags$style(HTML(paste0("#", ns("precision_mode"),
-                           " .radio-inline + .radio-inline { margin-left: 1.5rem; }"))),
+    inline_radio_gap(ns("precision_mode")),
     radioButtons(ns("precision_mode"), label = NULL,
                  choices = c("Pipette-based" = "pipette", "Manual" = "manual"),
                  selected = "pipette", inline = TRUE),

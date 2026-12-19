@@ -16,6 +16,8 @@ mw_based_ui <- function(id) {
       column(4,
         wellPanel(
           h4("Substance & Molecular Weight"),
+          # slightly wider gap between the inline MW source options
+          inline_radio_gap(ns("mw_source"), "1rem"),
           radioButtons(ns("mw_source"), "MW source:",
             choices = c("Common proteins" = "Common proteins",
                         "Custom proteins" = "Custom proteins",

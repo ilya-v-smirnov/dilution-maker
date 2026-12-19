@@ -109,9 +109,9 @@ plan_multistep_dilution <- function(stock_val, stock_unit,
                ") to supply step ", i + 1, "."))
     }
 
-    # Calculate volumes (use approximation if DF > 100)
+    # Calculate volumes (use approximation if DF > APPROX_DF_THRESHOLD)
     stock_vol_L <- step_final_vol_L / df_per_step
-    if (df_per_step > 100) {
+    if (df_per_step > APPROX_DF_THRESHOLD) {
       diluent_vol_L <- step_final_vol_L
     } else {
       diluent_vol_L <- step_final_vol_L - stock_vol_L

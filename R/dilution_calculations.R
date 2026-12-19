@@ -3,6 +3,10 @@
 # Single-step dilution: C1V1 = C2V2
 # ==============================================================================
 
+#' Dilution factor above which the stock volume is treated as negligible
+#' (diluent volume = final volume), in single and multi-step dilutions
+APPROX_DF_THRESHOLD <- 150
+
 #' Calculate single-step dilution
 #'
 #' @param stock_val Numeric stock concentration value
@@ -13,7 +17,8 @@
 #' @param final_vol_unit Unit string for volume
 #' @param diluent Character name of diluent (e.g. "PBS")
 #' @param solution_name Optional name for the solution
-#' @param use_approximation Logical; if TRUE, use approximation when DF > 100
+#' @param use_approximation Logical; if TRUE, use approximation when
+#'   DF > APPROX_DF_THRESHOLD
 #' @param precision Volume precision settings (see format_volume_precise());
 #'   NULL = manual mode, 3 significant figures
 #' @return Structured result object
@@ -42,7 +47,7 @@ calculate_single_dilution <- function(stock_val, stock_unit,
   # Volumes
   final_vol_L <- vol_norm$value
 
-  if (use_approximation && df > 100) {
+  if (use_approximation && df > APPROX_DF_THRESHOLD) {
     # Approximation: ignore stock volume in final volume
     stock_vol_L <- final_vol_L / df
     diluent_vol_L <- final_vol_L
@@ -74,7 +79,7 @@ calculate_single_dilution <- function(stock_val, stock_unit,
   if (approximation_used) {
     warnings <- c(warnings,
       paste0("Approximation used (DF = ", format_df(df),
-             " > 100x): stock volume is negligible relative to final volume."))
+             " > ", APPROX_DF_THRESHOLD, "x): stock volume is negligible relative to final volume."))
   }
   # Negative diluent volume → impossible dilution (stock < target)
   if (diluent_vol_L < 0) {
