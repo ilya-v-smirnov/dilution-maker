@@ -15,7 +15,7 @@ The output is a ready-to-follow instruction, not just a number:
 1.47 µl stock + 0.25 ml PBS | DF: 170x
 ```
 
-![Single Dilution tab](docs/screenshots/single_dilution.png)
+![Single Dilution showing the 170× antibody dilution, warnings and manual precision settings](docs/screenshots/single_dilution.png)
 
 ## Contents
 
@@ -47,7 +47,7 @@ the maximum dilution factor and no transfer is below the minimum pipetting
 volume. Intermediate volumes are enlarged automatically when the next step
 needs more than the preferred volume.
 
-![Multi-Step Planner](docs/screenshots/multistep.png)
+![Multi-Step Planner showing three transfers and the pipette selected for each volume](docs/screenshots/multistep.png)
 
 ### MW-Based Preparation
 
@@ -55,7 +55,7 @@ Dilution when the stock and the target are in different kinds of units, e.g.
 an antibody stock in mg/ml diluted to nM. The molecular weight comes from the
 **Common/Custom proteins** databases or is entered manually.
 
-![MW-Based Preparation](docs/screenshots/mw_based.png)
+![MW-Based Preparation converting a 2 mg/ml dextran stock to a 50 nM solution](docs/screenshots/mw_based.png)
 
 ### Dry Substance
 
@@ -64,7 +64,7 @@ come from the **Common/Custom substances** databases or are entered manually.
 Custom substances can record a supplier, purity and catalogue number; the mass
 to weigh is **corrected for purity** (an empty purity counts as 100%).
 
-![Dry Substance](docs/screenshots/dry_substance.png)
+![Dry Substance calculating the mass of 99% pure NaCl for 100 ml of a 1.5 M solution](docs/screenshots/dry_substance.png)
 
 ### Series of solutions
 
@@ -75,6 +75,8 @@ becomes a separate recipe, in the order the targets were entered (at most
 100 recipes); *Save to Memory* saves all of them. If any combination is
 impossible (e.g. a target above the stock), nothing is calculated and the
 error names that combination.
+
+![Three target concentrations and two final volumes produce six recipes with a totals row](docs/screenshots/series_of_solutions.png)
 
 ### Dilution Series
 
@@ -112,6 +114,8 @@ It blocks transfers that exceed the available volume and warns if rounding
 leaves less than the requested amount. The Details table shows the resulting
 totals and remaining volumes.
 
+![Dilution Series starting from 50 nM dextran and showing transfers and remaining volumes for three twofold dilutions](docs/screenshots/dilution_series.png)
+
 *Save to Recipe* adds the series to the saved
 recipe, in its own section of Saved Recipes (saving again replaces it;
 *Remove series* there removes it). The series is part of the recipe in Word
@@ -137,6 +141,8 @@ never left at the default by accident. Each tab keeps its own choice; after it
 is made the tab works as usual, and the choice can still be changed in the
 panel. **Clear** keeps the selected precision settings.
 
+![Volume precision dialog with separate settings for stock and diluent](docs/screenshots/precision.png)
+
 ### Saved Recipes
 
 Every calculation can be saved to the session memory. Saved recipes are
@@ -154,7 +160,7 @@ follow manual reordering and sorting. Totals are exact calculated amounts,
 without a dead-volume reserve; in a multi-step plan only step 1 uses the
 stock, and diluent is summed over all steps.
 
-![Saved Recipes](docs/screenshots/saved_recipes.png)
+![Saved Recipes showing the export destination, saved dextran series and total reagent consumption](docs/screenshots/saved_recipes.png)
 
 **History panel.** The **History** tab on the right edge of the window (on
 every tab) slides out a panel over the page with all saved recipes, sorted
@@ -164,12 +170,14 @@ diluent, with a counter per recipe type and a filter. It is a quick reminder
 of what is already saved and what is still to be done. Close it with ✕,
 the History tab or Esc.
 
+![History panel listing nine saved recipes by time with a search field and a badge for the attached series](docs/screenshots/history.png)
+
 ### Databases
 
 Molecular weights, available stocks and pipettes are edited inside the app
 (**Databases** tab) and saved to Excel files (see [Databases](#databases)).
 
-![Databases](docs/screenshots/databases.png)
+![Pipette database showing the working group, volume ranges, increments and enabled pipettes](docs/screenshots/databases.png)
 
 ## Installation
 
@@ -284,7 +292,7 @@ is never overwritten (`name (2).docx`, …). **Open folder** shows the folder,
 **Use browser downloads** switches back. The folder dialog opens on the
 computer that runs the app, so this is meant for the usual local use.
 
-![Word export](docs/screenshots/word_export.png)
+![Word export of the dextran recipe with its dilution series, warnings and reagent totals](docs/screenshots/word_export.png)
 
 ## Databases
 
