@@ -267,13 +267,18 @@ is_pipette_mode <- function(precision) {
   !is.null(precision) && identical(precision$mode, "pipette")
 }
 
-#' Instruction text of a result/recipe, with or without pipette names
+#' Instruction text of a result/recipe, with or without pipette names;
+#' a dilution series made from the recipe follows after an empty line
 recipe_text <- function(r, show_pipettes = TRUE) {
-  if (isTRUE(show_pipettes) && !is.null(r$instruction_text_pipettes)) {
+  text <- if (isTRUE(show_pipettes) && !is.null(r$instruction_text_pipettes)) {
     r$instruction_text_pipettes
   } else {
     r$instruction_text
   }
+  if (!is.null(r$series)) {
+    text <- paste0(sub("\n+$", "", text), "\n\n", dilution_series_text(r$series, show_pipettes))
+  }
+  text
 }
 
 #' Compact, storable description of precision settings (for metadata)

@@ -201,6 +201,11 @@ saved_recipes_server <- function(id, memory, data_dir = "data") {
               ),
               column(3,
                 recipe_button("delete_recipe", r$memory_id, "Remove", "btn-danger"),
+                if (!is.null(r$series)) {
+                  tags$div(class = "mt-1",
+                    recipe_button("delete_series", r$memory_id, "Remove series",
+                                  "btn-outline-danger"))
+                },
                 fluidRow(class = "g-1 mt-1",
                   column(6, recipe_button("move_recipe", paste0(r$memory_id, "|up"),
                                           "\u2191 Up", "btn-outline-secondary",
@@ -211,9 +216,9 @@ saved_recipes_server <- function(id, memory, data_dir = "data") {
                 )
               )
             ),
-            if (keep_warn && length(r$warnings) > 0) {
+            if (keep_warn && length(recipe_warnings(r)) > 0) {
               tags$small(class = "text-warning",
-                paste("Warnings:", paste(r$warnings, collapse = "; "))
+                paste("Warnings:", paste(recipe_warnings(r), collapse = "; "))
               )
             }
           )
@@ -236,6 +241,12 @@ saved_recipes_server <- function(id, memory, data_dir = "data") {
     observeEvent(input$delete_recipe, {
       memory(remove_from_memory_by_id(memory(), input$delete_recipe))
       showNotification("Recipe removed.", type = "message", duration = 2)
+    })
+
+    # Remove only the dilution series of a recipe
+    observeEvent(input$delete_series, {
+      memory(remove_series(memory(), input$delete_series))
+      showNotification("Dilution series removed.", type = "message", duration = 2)
     })
 
     # Up / Down: value is "<memory_id>|up" or "<memory_id>|down"
@@ -527,10 +538,26 @@ export_word_document <- function(memory, filepath, show_pipettes = TRUE,
     for (r in recipes) {
       lines <- strsplit(recipe_text(r, show_pipettes), "\n")[[1]]
       first_done <- FALSE
+      in_series <- FALSE
 
       for (line in lines) {
         line <- trimws(line)
         if (!nzchar(line)) next
+
+        if (identical(line, SERIES_HEADER)) {
+          # Dilution series of the recipe: empty line, tabbed bold header,
+          # tabbed dilution lines (Calibri Light 14pt)
+          doc <- officer::body_add_par(doc, "")
+          doc <- officer::body_add_fpar(doc,
+            officer::fpar(officer::run_tab(), officer::ftext(line, fp_first_line)))
+          in_series <- TRUE
+          next
+        }
+        if (in_series) {
+          doc <- officer::body_add_fpar(doc,
+            officer::fpar(officer::run_tab(), officer::ftext(line, fp_dilution)))
+          next
+        }
 
         if (!first_done) {
           # First non-empty line of the recipe → bold
@@ -548,9 +575,9 @@ export_word_document <- function(memory, filepath, show_pipettes = TRUE,
         }
       }
 
-      if (keep_warnings && length(r$warnings) > 0) {
+      if (keep_warnings && length(recipe_warnings(r)) > 0) {
         doc <- officer::body_add_par(doc,
-          paste("Warnings:", paste(r$warnings, collapse = "; ")),
+          paste("Warnings:", paste(recipe_warnings(r), collapse = "; ")),
           style = "Normal"
         )
       }
@@ -607,7 +634,7 @@ export_scenario_excel <- function(memory, scenario, filepath, show_pipettes = TR
     base <- data.frame(
       Solution = r$solution_name,
       Instruction = recipe_text(r, show_pipettes),
-      Warnings = paste(r$warnings, collapse = "; "),
+      Warnings = paste(recipe_warnings(r), collapse = "; "),
       Timestamp = format(r$saved_at, "%Y-%m-%d %H:%M:%S"),
       stringsAsFactors = FALSE
     )

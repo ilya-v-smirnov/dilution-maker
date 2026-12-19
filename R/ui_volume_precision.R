@@ -1,7 +1,7 @@
 # ==============================================================================
 # ui_volume_precision.R
-# Shared "Volume Precision" panel for Single Dilution, Multi-Step Planner and
-# MW-Based Preparation. Two modes:
+# Shared "Volume Precision" panel for Single Dilution, Multi-Step Planner,
+# MW-Based Preparation and Dilution Series. Two modes:
 #   - Pipette-based (default): volumes rounded to the increment of the
 #     best-matching enabled pipette of the selected pipette group
 #     (Databases -> Pipettes); each tab keeps its own group choice for the

@@ -16,10 +16,23 @@ clean_component_name <- function(x, fallback) {
   if (nzchar(x)) x else fallback
 }
 
-#' Components of one saved recipe.
+#' Components of one saved recipe (with the diluent of its dilution series).
 #' @return data.frame(role, component, kind ("volume"|"mass"), amount);
 #'   amount in L for volumes and in g for masses
 recipe_components <- function(r) {
+  own <- recipe_own_components(r)
+  if (is.null(own) || is.null(r$series)) return(own)
+  series_diluent <- sum(vapply(r$series$steps, function(s) max(s$diluent_L, 0), numeric(1)))
+  name <- clean_component_name(r$series$diluent, "diluent")
+  # same liquid as the recipe's own diluent / solvent: same row (and role)
+  same <- own$role %in% c("Diluent", "Solvent") & tolower(own$component) == tolower(name)
+  role <- if (any(same)) own$role[same][1] else "Diluent"
+  rbind(own, data.frame(role = role, component = name, kind = "volume",
+                        amount = series_diluent, stringsAsFactors = FALSE))
+}
+
+#' Components of the recipe itself (without a dilution series)
+recipe_own_components <- function(r) {
   ip <- r$input_parameters
   row <- function(role, component, kind, amount) {
     data.frame(role = role, component = component, kind = kind,

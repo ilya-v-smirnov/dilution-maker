@@ -10,12 +10,14 @@
 
 #' One row per saved recipe, in the order of saving (oldest first).
 #' @param memory memory list (see init_memory())
-#' @return data.frame(id, scenario, type, name, target, volume, medium, saved_at)
+#' @return data.frame(id, scenario, type, name, target, volume, medium, series,
+#'   saved_at); series describes an attached dilution series ("" if none)
 history_entries <- function(memory) {
   recs <- get_all_results(memory)
   empty <- data.frame(id = character(0), scenario = character(0), type = character(0),
                       name = character(0), target = character(0), volume = character(0),
-                      medium = character(0), saved_at = as.POSIXct(character(0)),
+                      medium = character(0), series = character(0),
+                      saved_at = as.POSIXct(character(0)),
                       stringsAsFactors = FALSE)
   if (length(recs) == 0) return(empty)
 
@@ -39,6 +41,8 @@ history_entries <- function(memory) {
       target   = amount(ip$target_concentration, ip$target_unit),
       volume   = amount(ip$final_volume, ip$final_volume_unit),
       medium   = trimws(txt(ip$diluent %||% ip$solvent)),
+      series   = if (is.null(r$series)) "" else
+                   paste0("+ series of ", length(r$series$steps)),
       saved_at = r$saved_at %||% as.POSIXct(NA),
       stringsAsFactors = FALSE
     )
@@ -194,7 +198,9 @@ history_panel_server <- function(id, memory) {
                                                    HISTORY_TYPE_CLASS[[x$scenario]] else "bg-secondary"),
                       x$type),
             details,
-            if (nzchar(x$medium)) tags$span(class = "text-muted", paste0(" in ", x$medium))
+            if (nzchar(x$medium)) tags$span(class = "text-muted", paste0(" in ", x$medium)),
+            if (nzchar(x$series)) tags$span(class = "badge bg-light text-dark border ms-1",
+                                            x$series)
           )
         )
       })

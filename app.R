@@ -49,13 +49,19 @@ ui <- tagList(
       dry_substance_ui("dry_sub")
     ),
 
-    # --- Tab 5: Saved Recipes ---
+    # --- Tab 5: Dilution Series (from a saved recipe) ---
+    tabPanel("Dilution Series",
+      icon = icon("vials"),
+      dilution_series_ui("dil_series")
+    ),
+
+    # --- Tab 6: Saved Recipes ---
     tabPanel("Saved Recipes",
       icon = icon("bookmark"),
       saved_recipes_ui("recipes")
     ),
 
-    # --- Tab 6: Databases (MW, stocks; module in R/ui_mw_database.R) ---
+    # --- Tab 7: Databases (MW, stocks; module in R/ui_mw_database.R) ---
     tabPanel("Databases",
       icon = icon("database"),
       mw_database_ui("mw_db")
@@ -86,6 +92,7 @@ server <- function(input, output, session) {
   multistep_dilution_server("multi_dil", memory, stocks_db, pipettes_db)
   mw_based_server("mw_based", memory, proteins_db, stocks_db, pipettes_db)
   dry_substance_server("dry_sub", memory, substances_db)
+  dilution_series_server("dil_series", memory, pipettes_db)
   saved_recipes_server("recipes", memory, data_dir = "data")
   history_panel_server("history", memory)
   mw_database_server("mw_db", proteins_db, substances_db, stocks_db, pipettes_db,

@@ -76,9 +76,45 @@ becomes a separate recipe, in the order the targets were entered (at most
 impossible (e.g. a target above the stock), nothing is calculated and the
 error names that combination.
 
+### Dilution Series
+
+A series of dilutions made from a recipe already saved to memory (any
+tab). Every solution of the series is made from the previous one:
+
+```
+Dilution series:
+	2) 25 nM: 2 ml + 2 ml cRPMI | DF: 8000x
+	3) 12.5 nM: 2 ml + 2 ml cRPMI | DF: 16000x
+	4) 6.25 nM: 2 ml + 2 ml cRPMI | DF: 32000x
+```
+
+The first volume of a line is taken from the previous solution (the saved
+recipe for line 2); DF is counted from the original stock. Two ways to define
+the series:
+
+- **Fixed dilution factor** – dilution factor (whole or fractional), number of
+  dilutions and the *remaining volume*: what is left of every solution after
+  the next one is taken from it. All solutions get the same volumes (take
+  remaining ÷ (factor − 1), add the remaining volume of diluent);
+  concentrations are given in the units of the saved recipe.
+- **Target concentrations** – decreasing concentrations (e.g. `30, 10, 6, 3`)
+  and a *minimum remaining volume*. Volumes are calculated backwards from the
+  last solution (which is just the minimum volume), so every solution leaves
+  at least that volume.
+
+The series needs the saved recipe to hold enough solution for the first
+transfer plus the remaining volume; otherwise nothing is calculated. When
+the saved solution is only an intermediate, tick **Ignore insufficient stock
+volume**: the remaining volume is then not required (a warning is kept), but
+the transfer to dilution 2 must still fit into the prepared volume. *Save to Recipe* adds the series to the saved
+recipe, in its own section of Saved Recipes (saving again replaces it;
+*Remove series* there removes it). The series is part of the recipe in Word
+(header Calibri 12 pt bold, dilutions Calibri Light 14 pt, both indented with
+a tab) and Excel export, and its diluent counts in the reagent consumption.
+
 ### Volume Precision
 
-Single Dilution, Multi-Step Planner and MW-Based Preparation share a
+Single Dilution, Multi-Step Planner, MW-Based Preparation and Dilution Series share a
 *Volume Precision* panel:
 
 - **Pipette-based** (default): each volume is rounded to the increment of the
@@ -294,6 +330,7 @@ R/
 ├── unit_conversion.R     units ↔ internal units
 ├── dilution_calculations.R   single-step dilution
 ├── dilution_planner.R    multi-step planner
+├── dilution_series.R     dilution series from a saved recipe
 ├── molarity_calculations.R   MW conversion, dry substance (purity)
 ├── pipettes.R            pipette database, selection and rounding
 ├── formatting.R          significant figures, display units
