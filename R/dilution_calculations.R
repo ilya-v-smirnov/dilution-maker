@@ -7,6 +7,11 @@
 #' (diluent volume = final volume), in single and multi-step dilutions
 APPROX_DF_THRESHOLD <- 150
 
+# Unit conversion and taking an nth root can put an exact 150 just above it.
+above_approx_threshold <- function(df) {
+  df > APPROX_DF_THRESHOLD * (1 + 16 * .Machine$double.eps)
+}
+
 #' Calculate single-step dilution
 #'
 #' @param stock_val Numeric stock concentration value
@@ -47,7 +52,7 @@ calculate_single_dilution <- function(stock_val, stock_unit,
   # Volumes
   final_vol_L <- vol_norm$value
 
-  if (use_approximation && df > APPROX_DF_THRESHOLD) {
+  if (use_approximation && above_approx_threshold(df)) {
     # Approximation: ignore stock volume in final volume
     stock_vol_L <- final_vol_L / df
     diluent_vol_L <- final_vol_L
@@ -77,8 +82,10 @@ calculate_single_dilution <- function(stock_val, stock_unit,
     warnings <- c(warnings, "Very large dilution factor. Consider using the Multi-Step Planner.")
   }
   if (approximation_used) {
+    # Do not print "150x > 150x" for a genuinely larger factor.
+    shown_df <- if (signif(df, 3) == APPROX_DF_THRESHOLD) paste0(num_plain(df), "x") else format_df(df)
     warnings <- c(warnings,
-      paste0("Approximation used (DF = ", format_df(df),
+      paste0("Approximation used (DF = ", shown_df,
              " > ", APPROX_DF_THRESHOLD, "x): stock volume is negligible relative to final volume."))
   }
   # Negative diluent volume → impossible dilution (stock < target)
@@ -133,6 +140,7 @@ calculate_single_dilution <- function(stock_val, stock_unit,
         step = 1,
         stock_volume_L = stock_vol_L,
         diluent_volume_L = diluent_vol_L,
+        prepared_L = stock_fv$rounded_L + diluent_fv$rounded_L,
         stock_volume_fmt = stock_fv$text,
         diluent_volume_fmt = diluent_fv$text,
         stock_pipette = stock_fv$pipette,

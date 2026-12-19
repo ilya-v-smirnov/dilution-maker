@@ -12,8 +12,8 @@ multistep_dilution_ui <- function(id) {
 
   tagList(
     fluidRow(
-      column(4, id = ns("inputs_panel"),
-        wellPanel(
+      column(4,
+        wellPanel(id = ns("inputs_panel"),
           h4("Input Parameters"),
 
           conditionalPanel(
@@ -289,7 +289,7 @@ multistep_dilution_server <- function(id, memory, stocks_db, pipettes_db) {
       save_series_to_memory(memory, results())
     })
 
-    # Restore all inputs to their defaults
+    # Reset recipe inputs only, preserving the chosen precision.
     observeEvent(input$clear_btn, {
       shinyjs::reset("inputs_panel")
     })

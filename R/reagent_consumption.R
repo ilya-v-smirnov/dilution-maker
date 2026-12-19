@@ -89,13 +89,24 @@ reagent_consumption <- function(recipes) {
     d <- recipe_components(recipes[[i]])
     if (is.null(d) || nrow(d) == 0) return(NULL)
     d$recipe <- i
+    d$key <- tolower(d$component)
+    if (any(d$role == "Stock")) {
+      r <- recipes[[i]]
+      ip <- r$input_parameters
+      conc <- normalize_concentration(ip$original_stock_val %||% ip$stock_concentration,
+                                      ip$original_stock_unit %||% ip$stock_unit)
+      name <- clean_component_name(ip$substance %||% r$solution_name, "unnamed solution")
+      # Keep the first recipe's display label, but group in g/L or mol/L.
+      d$key[d$role == "Stock"] <- paste(tolower(name), conc$type, num_plain(conc$value),
+                                        sep = "\r")
+    }
     d
   })
   comp <- do.call(rbind, parts)
   if (is.null(comp) || nrow(comp) == 0) return(empty)
 
   # Names are matched case-insensitively ("PBS" = "pbs"); first spelling shown
-  comp$key <- paste(comp$role, tolower(comp$component), comp$kind, sep = "\r")
+  comp$key <- paste(comp$role, comp$key, comp$kind, sep = "\r")
   keys <- unique(comp$key)   # order of first appearance
   out <- do.call(rbind, lapply(keys, function(k) {
     d <- comp[comp$key == k, , drop = FALSE]

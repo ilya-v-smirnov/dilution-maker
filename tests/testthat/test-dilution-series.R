@@ -1,5 +1,41 @@
 # Dilution series made from a saved recipe
 
+test_that("first transfer must fit the volumes printed in both instructions", {
+  for (calculate in list(calculate_single_dilution, plan_multistep_dilution)) {
+    r <- calculate(100, "mM", 10, "mM", 1.54, "ml", precision = manual_precision(1, 1))
+    expect_equal(series_stock_info(r)$volume_L, 0.0012)
+    for (ignore in c(FALSE, TRUE)) {
+      expect_error(calculate_dilution_series(r, "factor", 1.1, 1, volume = 0.14,
+                   volume_unit = "ml", ignore_insufficient = ignore),
+                   "1.2 ml prepared, but dilution 2 alone takes 1.4 ml", fixed = TRUE)
+    }
+  }
+  r <- calculate_single_dilution(100, "mM", 10, "mM", 1.6, "ml")
+  # The P1000 rounds 359 ul up to 360 ul, exceeding the prepared 359 ul.
+  dry <- calculate_dry_substance("NaCl", 58.44, 1, "M", 359.04, UL)
+  expect_equal(series_stock_info(dry)$volume_L, 359e-6)
+  expect_error(calculate_dilution_series(dry, "factor", 2, 1, volume = 359, volume_unit = UL,
+               precision = pipette_precision(), ignore_insufficient = TRUE),
+               "dilution 2 alone takes 0.36 ml", fixed = TRUE)
+  expect_error(calculate_dilution_series(r, "factor", 2, 1, volume = 1.6, volume_unit = "ml",
+               precision = manual_precision(1, 3), ignore_insufficient = TRUE),
+               "dilution 2 alone takes 2 ml")
+})
+
+test_that("rounded volumes govern later transfers and visible remaining volumes", {
+  r <- calculate_single_dilution(100, "mM", 10, "mM", 10, "ml")
+  expect_error(calculate_dilution_series(r, "targets", targets = c(6.5, 6.4, 6.3, 6.2),
+               volume = 0.55, volume_unit = "ml", precision = manual_precision(1, 1)),
+               "dilution 2 makes 1.8 ml but dilution 3 takes 2 ml", fixed = TRUE)
+  s <- calculate_dilution_series(r, "factor", 2, 2, volume = 1.4, volume_unit = "ml",
+                                 precision = manual_precision(1, 1))
+  expect_match(s$warnings, "below the requested 1.4 ml", fixed = TRUE)
+  expect_equal(dilution_series_table(s)$Remains, c("1 ml", "2 ml"))
+  expect_equal(s$steps[[1]]$remains_L, 0.0014)
+  expect_error(calculate_dilution_series(r, "factor", 10001, 1, volume = 1,
+               volume_unit = UL, precision = pipette_precision()), "rounds to zero")
+})
+
 UNM <- "nM"
 
 dextran_memory <- function() {

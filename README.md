@@ -106,7 +106,13 @@ The series needs the saved recipe to hold enough solution for the first
 transfer plus the remaining volume; otherwise nothing is calculated. When
 the saved solution is only an intermediate, tick **Ignore insufficient stock
 volume**: the remaining volume is then not required (a warning is kept), but
-the transfer to dilution 2 must still fit into the prepared volume. *Save to Recipe* adds the series to the saved
+the transfer to dilution 2 must still fit into the prepared volume.
+The app checks each transfer using the rounded volumes in the instructions.
+It blocks transfers that exceed the available volume and warns if rounding
+leaves less than the requested amount. The Details table shows the resulting
+totals and remaining volumes.
+
+*Save to Recipe* adds the series to the saved
 recipe, in its own section of Saved Recipes (saving again replaces it;
 *Remove series* there removes it). The series is part of the recipe in Word
 (header Calibri 12 pt bold, dilutions Calibri Light 14 pt, both indented with
@@ -129,7 +135,7 @@ and a dialog asks for the precision mode and the pipette group (or the
 significant figures) first, so the rounding is always chosen deliberately and
 never left at the default by accident. Each tab keeps its own choice; after it
 is made the tab works as usual, and the choice can still be changed in the
-panel.
+panel. **Clear** keeps the selected precision settings.
 
 ### Saved Recipes
 
@@ -140,7 +146,9 @@ concentration and final volume, and exported to Word or Excel.
 With **Calculate reagent consumption** (*Display* panel) each recipe group
 ends with the total volume of every stock (or mass of every dry substance)
 and of every diluent / solvent. A stock is identified by its name and
-concentration; diluent names are matched case-insensitively. Components are
+concentration. Equivalent concentrations such as 100 mM and 0.1 M count
+together under the first label used. Diluent names are matched
+case-insensitively. Components are
 listed in the order of the recipes in the group (stocks first), so they
 follow manual reordering and sorting. Totals are exact calculated amounts,
 without a dead-volume reserve; in a multi-step plan only step 1 uses the

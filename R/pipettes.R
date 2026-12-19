@@ -193,8 +193,15 @@ round_to_increment <- function(vol_ul, increment) {
 #' Format a volume rounded to a pipette increment, in the auto-chosen unit.
 #' Decimals follow the increment; trailing zeros are dropped (app convention).
 format_volume_increment <- function(value_L, increment_ul) {
+  format_rounded_increment(rounded_increment_L(value_L, increment_ul), increment_ul)
+}
+
+rounded_increment_L <- function(value_L, increment_ul) {
   rounded_ul <- round_to_increment(L_to_volume(value_L, "\u00b5l"), increment_ul)
-  rounded_L  <- volume_to_L(rounded_ul, "\u00b5l")
+  volume_to_L(rounded_ul, "\u00b5l")
+}
+
+format_rounded_increment <- function(rounded_L, increment_ul) {
   unit <- best_volume_unit(rounded_L)
   shown <- L_to_volume(rounded_L, unit)
   inc_in_unit <- L_to_volume(volume_to_L(increment_ul, "\u00b5l"), unit)
@@ -223,19 +230,20 @@ default_precision <- function() {
 #' @param precision list(mode = "manual"|"pipette", stock_sig, diluent_sig,
 #'   pipettes = data frame of enabled pipettes)
 #' @param role "stock" or "diluent" (selects significant figures in manual mode)
-#' @return list(text, pipette (name or NULL), warning (character, maybe empty))
+#' @return list(text, rounded_L, pipette (name or NULL), warning (character, maybe empty))
 format_volume_precise <- function(value_L, precision = NULL, role = "stock") {
   if (is.null(precision)) precision <- default_precision()
   role_label <- if (role == "stock") "Stock volume" else "Diluent volume"
 
   if (identical(precision$mode, "pipette")) {
     if (!is.finite(value_L) || value_L <= 0) {
-      return(list(text = format_volume(value_L), pipette = NULL, warning = character(0)))
+      return(list(text = format_volume(value_L), rounded_L = rounded_volume_L(value_L),
+                  pipette = NULL, warning = character(0)))
     }
     vol_ul <- L_to_volume(value_L, "\u00b5l")
     sel <- select_pipette(vol_ul, precision$pipettes)
     if (is.null(sel)) {
-      return(list(text = format_volume(value_L), pipette = NULL,
+      return(list(text = format_volume(value_L), rounded_L = rounded_volume_L(value_L), pipette = NULL,
                   warning = "No pipettes are enabled in the selected group: volumes shown with 3 significant figures."))
     }
     warn <- character(0)
@@ -248,12 +256,14 @@ format_volume_precise <- function(value_L, precision = NULL, role = "stock") {
                      " is not covered by any enabled pipette; ", sel$name,
                      " precision used (several aspirations).")
     }
-    return(list(text = format_volume_increment(value_L, sel$increment),
+    rounded_L <- rounded_increment_L(value_L, sel$increment)
+    return(list(text = format_rounded_increment(rounded_L, sel$increment), rounded_L = rounded_L,
                 pipette = sel$name, warning = warn))
   }
 
   sig <- if (role == "stock") precision$stock_sig else precision$diluent_sig
-  list(text = format_volume_sig(value_L, sig %||% 3), pipette = NULL,
+  list(text = format_volume_sig(value_L, sig %||% 3), rounded_L = rounded_volume_L(value_L, sig),
+       pipette = NULL,
        warning = character(0))
 }
 

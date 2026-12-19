@@ -29,7 +29,7 @@ series_stock_info <- function(r) {
   ip <- r$input_parameters
   steps <- r$steps
   last <- if (length(steps) > 0) steps[[length(steps)]] else list()
-  made_L <- function(s) sum(c(s$stock_volume_L, s$diluent_volume_L), na.rm = TRUE)
+  made_L <- function(s) s$prepared_L %||% (s$stock_volume_L + s$diluent_volume_L)
 
   info <- switch(r$scenario_type %||% "",
     single_dilution = ,
@@ -42,7 +42,7 @@ series_stock_info <- function(r) {
       diluent = ip$diluent,
       base_df = r$technical_metadata$total_dilution_factor),
     dry_substance = list(
-      volume_L = r$normalized_parameters$final_vol_L,
+      volume_L = rounded_volume_L(r$normalized_parameters$final_vol_L),
       diluent = ip$solvent,
       base_df = 1),
     NULL)
@@ -195,21 +195,43 @@ calculate_dilution_series <- function(stock_recipe, mode = c("factor", "targets"
   cum_df <- (stock$base_df %||% 1) * cumprod(step_df)
   remains_L <- total_L - c(transfer_L[-1], 0)
 
+  # Check what the instructions actually dispense. Keep exact volumes for
+  # the concentration calculation and consumption totals.
+  takes <- lapply(transfer_L, format_volume_precise, precision = precision, role = "stock")
+  adds <- lapply(diluent_L, format_volume_precise, precision = precision, role = "diluent")
+  take_L <- vapply(takes, `[[`, numeric(1), "rounded_L")
+  add_L <- vapply(adds, `[[`, numeric(1), "rounded_L")
+  zero <- which(take_L <= 0 | add_L <= 0)
+  if (length(zero)) {
+    stop(paste0("Dilution ", zero[1] + 1, ": a volume rounds to zero. ",
+                "Increase the volumes or change the precision."))
+  }
+  prepared_L <- take_L + add_L
+  next_L <- c(take_L[-1], 0)
+  left_L <- prepared_L - next_L
+  short <- which(prepared_L < next_L * (1 - 1e-9))
+  if (length(short)) {
+    i <- short[1]
+    stop(paste0("After rounding, dilution ", i + 1, " makes ", format_volume(prepared_L[i]),
+                " but dilution ", i + 2, " takes ", takes[[i + 1]]$text,
+                ". Increase the volumes or change the precision."))
+  }
+
   # Enough stock for the first transfer plus the remaining volume? The
   # transfer itself must always fit; only the remaining volume may be waived
-  stock_required_L <- transfer_L[1] + vol_L
+  stock_required_L <- take_L[1] + vol_L
   stock_available_L <- stock$volume_L
-  if (stock_available_L < transfer_L[1] * (1 - 1e-9)) {
+  if (stock_available_L < take_L[1] * (1 - 1e-9)) {
     stop(paste0(
       "Not enough stock solution: ", format_volume(stock_available_L), " prepared, but ",
-      "dilution 2 alone takes ", format_volume(transfer_L[1]), ". ",
+      "dilution 2 alone takes ", takes[[1]]$text, ". ",
       "Prepare more stock or reduce the volumes of the series."))
   }
   insufficient <- stock_available_L < stock_required_L * (1 - 1e-9)
   if (insufficient && !isTRUE(ignore_insufficient)) {
     stop(paste0(
       "Not enough stock solution: ", format_volume(stock_available_L), " prepared, but ",
-      format_volume(stock_required_L), " is needed (", format_volume(transfer_L[1]),
+      format_volume(stock_required_L), " is needed (", takes[[1]]$text,
       " for dilution 2 + ", format_volume(vol_L), " to remain). ",
       "Prepare more stock, or tick \u201cIgnore insufficient stock volume\u201d ",
       "if the stock is only an intermediate solution."))
@@ -218,16 +240,22 @@ calculate_dilution_series <- function(stock_recipe, mode = c("factor", "targets"
   # Displayed volumes and warnings
   warnings <- character(0)
   steps <- lapply(seq_len(n_dilutions), function(i) {
-    take_fv <- format_volume_precise(transfer_L[i], precision, "stock")
-    dil_fv  <- format_volume_precise(diluent_L[i], precision, "diluent")
+    take_fv <- takes[[i]]
+    dil_fv <- adds[[i]]
     list(number = i + 1,
          conc_val = conc_vals[i], conc_text = conc_text[i],
          transfer_L = transfer_L[i], diluent_L = diluent_L[i],
          total_L = total_L[i], remains_L = remains_L[i],
+         prepared_L = prepared_L[i], left_L = max(0, left_L[i]),
          step_df = step_df[i], dilution_factor = cum_df[i],
          transfer_fv = take_fv, diluent_fv = dil_fv)
   })
   for (s in steps) {
+    if (s$left_L < vol_L * (1 - 1e-9)) {
+      warnings <- c(warnings, paste0("Dilution ", s$number, ": after rounding, ",
+        format_volume_sig(s$left_L, 10), " remains, below the requested ",
+        format_volume_sig(vol_L, 10), ". Increase the volumes or change the precision."))
+    }
     if (is_pipette_mode(precision)) {
       warnings <- c(warnings, s$transfer_fv$warning, s$diluent_fv$warning)
     } else {
@@ -317,8 +345,8 @@ dilution_series_table <- function(series) {
                            character(1)),
     Take = vapply(series$steps, function(s) s$transfer_fv$text, character(1)),
     Diluent = vapply(series$steps, function(s) s$diluent_fv$text, character(1)),
-    Total = vapply(series$steps, function(s) format_volume(s$total_L), character(1)),
-    Remains = vapply(series$steps, function(s) format_volume(s$remains_L), character(1)),
+    Total = vapply(series$steps, function(s) format_volume(s$prepared_L), character(1)),
+    Remains = vapply(series$steps, function(s) format_volume(s$left_L), character(1)),
     `Step DF` = vapply(series$steps, function(s) format_df(s$step_df), character(1)),
     DF = vapply(series$steps, function(s) format_df(s$dilution_factor), character(1)),
     check.names = FALSE, stringsAsFactors = FALSE

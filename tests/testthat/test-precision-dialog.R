@@ -1,5 +1,19 @@
 # Volume precision dialog shown on the first interaction with a calculation tab
 
+test_that("Clear resets the recipe fields but excludes volume precision on both tabs", {
+  # shinyjs::reset("inputs_panel") works on DOM descendants in the browser.
+  for (ui in list(single_dilution_ui, multistep_dilution_ui)) {
+    doc <- xml2::read_html(as.character(ui("test")))
+    panel <- xml2::xml_find_first(doc, "//*[@id='test-inputs_panel']")
+    ids <- xml2::xml_attr(xml2::xml_find_all(panel, ".//*[@id]"), "id")
+    expect_true(all(c("test-stock_val", "test-target_val", "test-final_vol") %in% ids))
+    precision <- c("test-precision_mode", "test-pipette_group", "test-show_pipettes",
+                   "test-stock_precision", "test-diluent_precision")
+    expect_true(all(precision %in% xml2::xml_attr(xml2::xml_find_all(doc, "//*[@id]"), "id")))
+    expect_false(any(precision %in% ids))
+  }
+})
+
 test_that("precision dialog applies the chosen mode once per session", {
   a <- module_args()
   testServer(single_dilution_server,

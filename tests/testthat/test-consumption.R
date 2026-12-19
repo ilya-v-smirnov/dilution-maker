@@ -1,5 +1,18 @@
 # Reagent consumption of saved recipe groups
 
+test_that("equivalent stock units merge without mixing concentration types or strengths", {
+  stock <- function(value, unit) {
+    calculate_single_dilution(value, unit, value / 10, unit, 10, "ml", solution_name = "X")
+  }
+  recipes <- list(stock(100, "mM"), stock(0.1, "M"), stock(100, UGML),
+                  stock(0.1, "mg/ml"), stock(101, "mM"))
+  cons <- reagent_consumption(recipes)
+  expect_equal(cons$component, c("X (stock 100 mM)", paste0("X (stock 100 ", UGML, ")"),
+                                 "X (stock 101 mM)", "PBS"))
+  expect_equal(cons$n_recipes, c(2, 2, 1, 5))
+  expect_equal(cons$amount, c(0.002, 0.002, 0.001, 0.045))
+})
+
 test_that("single dilutions: stocks by name + concentration, diluents summed", {
   m <- init_memory()
   m <- save_to_memory(m, calculate_single_dilution(1, "mg/ml", 10, UGML, 1, "ml",

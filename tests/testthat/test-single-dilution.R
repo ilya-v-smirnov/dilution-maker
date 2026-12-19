@@ -1,5 +1,16 @@
 # Single-step dilution, C1V1 = C2V2. Expected values are calculated by hand.
 
+test_that("unit conversion noise at 150x does not trigger approximation in either planner", {
+  for (calculate in list(calculate_single_dilution, plan_multistep_dilution)) {
+    r <- calculate(0.75, "mM", 5, UM, 10, "ml")
+    expect_equal(r$steps[[1]]$diluent_volume_L, 0.01 * 149 / 150)
+    expect_false(any(grepl("Approximation used", r$warnings)))
+    above <- calculate(0.750001, "mM", 5, UM, 10, "ml")
+    expect_equal(above$steps[[1]]$diluent_volume_L, 0.01)
+    expect_false(any(grepl("150x > 150x", above$warnings, fixed = TRUE)))
+  }
+})
+
 test_that("DF = 100 is diluted exactly (approximation only above 150x)", {
   # 1 mg/ml -> 10 µg/ml in 1 ml: DF 100; stock = 1 ml / 100 = 10 µl; diluent = 990 µl
   r <- calculate_single_dilution(1, "mg/ml", 10, UGML, 1, "ml",

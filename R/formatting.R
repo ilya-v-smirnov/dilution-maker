@@ -11,13 +11,16 @@ sig3 <- function(x) {
   trimws(format(s, scientific = FALSE))
 }
 
+round_significant <- function(x, n) {
+  if (is.null(n) || is.na(n) || !is.numeric(n) || n < 1) n <- 3
+  signif(x, min(as.integer(n), 15L))
+}
+
 #' Format a number to N significant figures (no trailing zeros)
 sig_n <- function(x, n = 3) {
   if (is.null(x) || length(x) == 0 || is.na(x) || !is.finite(x)) return("NA")
   if (x == 0) return("0")
-  if (is.null(n) || is.na(n) || !is.numeric(n) || n < 1) n <- 3
-  n <- min(as.integer(n), 15L)
-  s <- signif(x, n)
+  s <- round_significant(x, n)
   # digits = 15: format() would otherwise cap the output at 7 significant digits
   trimws(format(s, digits = 15, scientific = FALSE))
 }
@@ -41,6 +44,12 @@ format_volume_sig <- function(value_L, sig_digits = 3) {
   unit <- best_volume_unit(value_L)
   display_val <- L_to_volume(value_L, unit)
   paste0(sig_n(display_val, sig_digits), " ", unit)
+}
+
+# Round in the same unit as the instruction, including at unit boundaries.
+rounded_volume_L <- function(value_L, sig_digits = 3) {
+  unit <- best_volume_unit(value_L)
+  volume_to_L(round_significant(L_to_volume(value_L, unit), sig_digits), unit)
 }
 
 #' Format mass concentration with auto-chosen unit (from internal g/L)

@@ -111,7 +111,7 @@ plan_multistep_dilution <- function(stock_val, stock_unit,
 
     # Calculate volumes (use approximation if DF > APPROX_DF_THRESHOLD)
     stock_vol_L <- step_final_vol_L / df_per_step
-    if (df_per_step > APPROX_DF_THRESHOLD) {
+    if (above_approx_threshold(df_per_step)) {
       diluent_vol_L <- step_final_vol_L
     } else {
       diluent_vol_L <- step_final_vol_L - stock_vol_L
@@ -154,6 +154,7 @@ plan_multistep_dilution <- function(stock_val, stock_unit,
       result_conc_internal = step_target_conc,
       stock_volume_L = stock_vol_L,
       diluent_volume_L = diluent_vol_L,
+      prepared_L = stock_fv$rounded_L + diluent_fv$rounded_L,
       stock_volume_fmt = stock_fv$text,
       diluent_volume_fmt = diluent_fv$text,
       stock_pipette = stock_fv$pipette,
