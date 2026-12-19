@@ -84,7 +84,8 @@ single_dilution_server <- function(id, memory, stocks_db, pipettes_db) {
     ns <- session$ns
 
     # --- Volume precision settings (shared panel) ---
-    precision <- volume_precision_server(input, output, pipettes_db)
+    precision <- volume_precision_server(input, output, pipettes_db,
+                                       tab_title = "Single Dilution")
 
     # --- Populate substance dropdown when stocks change or checkbox toggles ---
     observe({

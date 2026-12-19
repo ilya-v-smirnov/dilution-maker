@@ -8,13 +8,55 @@
 #     session (first group by default)
 #   - Manual: significant figures for stock and diluent volumes
 # Only displayed volumes are rounded; calculations stay exact.
+# The first time the user touches any control of a tab in a session (field,
+# list, checkbox, button), that action is blocked and a dialog asks for the
+# mode (and the pipette group or significant figures) instead, so the choice
+# is never left at the default by accident.
 # ==============================================================================
+
+# Client side of the precision dialog (included once per page). Until the
+# precision of a tab is chosen (its panel has class "precision-chosen"), the
+# first interaction with a control anywhere in that tab is cancelled and
+# reported to the server, which shows the dialog.
+PRECISION_DIALOG_JS <- "
+(function() {
+  var CONTROLS = 'input, select, textarea, button, label, a.btn, .selectize-control, .irs';
+  function precisionPanel(el) {
+    var pane = el.closest('.tab-pane');
+    while (pane) {
+      var panel = pane.querySelector('[data-precision-input]');
+      if (panel) return panel;
+      pane = pane.parentElement ? pane.parentElement.closest('.tab-pane') : null;
+    }
+    return null;
+  }
+  function intercept(e) {
+    if (!e.isTrusted || !e.target.closest || !e.target.closest(CONTROLS)) return;
+    var panel = precisionPanel(e.target);
+    if (!panel || panel.classList.contains('precision-chosen')) return;
+    if (e.type !== 'focusin') {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }
+    if (e.type === 'focusin' && e.target.blur) e.target.blur();
+    if (window.Shiny && Shiny.setInputValue) {
+      Shiny.setInputValue(panel.getAttribute('data-precision-input'), Date.now(),
+                          {priority: 'event'});
+    }
+  }
+  ['pointerdown', 'mousedown', 'click', 'keydown', 'focusin'].forEach(function(type) {
+    document.addEventListener(type, intercept, true);
+  });
+})();
+"
 
 #' Volume Precision panel (call inside a module UI)
 volume_precision_ui <- function(ns, panel_id = "precision_panel") {
   mode_is <- function(m) paste0("input['", ns("precision_mode"), "'] == '", m, "'")
 
   wellPanel(id = ns(panel_id),
+    `data-precision-input` = ns("precision_interaction"),
+    singleton(tags$head(tags$script(HTML(PRECISION_DIALOG_JS)))),
     h4("Volume Precision"),
     # extra horizontal gap between the two inline mode options
     tags$style(HTML(paste0("#", ns("precision_mode"),
@@ -47,11 +89,115 @@ volume_precision_ui <- function(ns, panel_id = "precision_panel") {
   )
 }
 
+#' Modal asking for the volume precision the first time the user interacts
+#' with a tab in a session. No mode is preselected (and no group unless there is
+#' only one), so the choice is always a deliberate one.
+volume_precision_dialog <- function(ns, tab_title, groups, stock_sig = 3, diluent_sig = 3) {
+  mode_is <- function(m) paste0("input['", ns("dlg_mode"), "'] == '", m, "'")
+  modalDialog(
+    title = paste0("Volume precision \u2014 ", tab_title),
+    easyClose = FALSE,
+    size = "m",
+    tags$p("Choose how volumes are rounded in this tab. ",
+           "The choice can be changed later in the ", tags$em("Volume Precision"),
+           " panel."),
+    radioButtons(ns("dlg_mode"), label = NULL,
+                 choices = c("Pipette-based: round to the pipettes of a group" = "pipette",
+                             "Manual: significant figures" = "manual"),
+                 selected = character(0), width = "100%"),
+    conditionalPanel(
+      condition = mode_is("pipette"),
+      if (length(groups) > 0) {
+        radioButtons(ns("dlg_group"), "Pipette group", choices = groups,
+                     selected = if (length(groups) == 1) groups else character(0))
+      } else {
+        tags$div(class = "alert alert-warning py-1 px-2 small",
+                 "No pipette groups \u2014 volumes will be shown with 3 significant figures.")
+      },
+      uiOutput(ns("dlg_pipettes_info"))
+    ),
+    conditionalPanel(
+      condition = mode_is("manual"),
+      fluidRow(
+        column(6, numericInput(ns("dlg_stock_sig"), "Stock volume",
+                               value = stock_sig, min = 1, max = 10, step = 1)),
+        column(6, numericInput(ns("dlg_diluent_sig"), "Diluent volume",
+                               value = diluent_sig, min = 1, max = 10, step = 1))
+      )
+    ),
+    footer = shinyjs::disabled(
+      actionButton(ns("dlg_apply"), "Apply", class = "btn-primary"))
+  )
+}
+
 #' Server side of the Volume Precision panel (call inside moduleServer).
+#' @param tab_title tab name shown in the dialog title
 #' @return reactive precision list:
-#'   list(mode, stock_sig, diluent_sig, group, pipettes, show_pipettes)
-volume_precision_server <- function(input, output, pipettes_db) {
+#'   list(mode, stock_sig, diluent_sig, group, pipettes, show_pipettes);
+#'   attributes dialog_done / dialog_valid hold the dialog state
+volume_precision_server <- function(input, output, pipettes_db, tab_title = "") {
   session <- getDefaultReactiveDomain()
+
+  # --- Dialog on the first interaction with the tab -------------------------
+  chosen <- reactiveVal(FALSE)   # precision confirmed in this session
+  asking <- FALSE                # dialog currently shown
+
+  # one click sends several events (pointerdown, mousedown, click):
+  # show the dialog once, never re-render it under the user's hands
+  observeEvent(input$precision_interaction, {
+    if (chosen() || asking) return()
+    asking <<- TRUE
+    showModal(volume_precision_dialog(
+      session$ns, tab_title, pipettes_db()$groups,
+      stock_sig = isolate(input$stock_precision) %||% 3,
+      diluent_sig = isolate(input$diluent_precision) %||% 3))
+  })
+
+  dialog_choice_valid <- reactive({
+    mode <- input$dlg_mode
+    if (identical(mode, "pipette")) {
+      groups <- pipettes_db()$groups
+      length(groups) == 0 || (!is.null(input$dlg_group) && input$dlg_group %in% groups)
+    } else if (identical(mode, "manual")) {
+      sig_ok <- function(x) is.numeric(x) && length(x) == 1 && !is.na(x) && x >= 1
+      sig_ok(input$dlg_stock_sig) && sig_ok(input$dlg_diluent_sig)
+    } else {
+      FALSE
+    }
+  })
+
+  observe({
+    shinyjs::toggleState("dlg_apply", condition = dialog_choice_valid())
+  })
+
+  output$dlg_pipettes_info <- renderUI({
+    g <- input$dlg_group
+    req(g, g %in% pipettes_db()$groups)
+    p <- enabled_pipettes(pipettes_db(), g)
+    if (nrow(p) == 0) {
+      return(tags$div(class = "alert alert-warning py-1 px-2 small",
+        "No pipettes enabled in this group \u2014 volumes will be shown with 3 significant figures."))
+    }
+    tags$div(class = "small", tags$strong("Enabled: "), paste(p$name, collapse = ", "))
+  })
+
+  observeEvent(input$dlg_apply, {
+    req(dialog_choice_valid())
+    mode <- input$dlg_mode
+    updateRadioButtons(session, "precision_mode", selected = mode)
+    if (identical(mode, "pipette")) {
+      if (!is.null(input$dlg_group)) {
+        updateRadioButtons(session, "pipette_group", selected = input$dlg_group)
+      }
+    } else {
+      updateNumericInput(session, "stock_precision", value = input$dlg_stock_sig)
+      updateNumericInput(session, "diluent_precision", value = input$dlg_diluent_sig)
+    }
+    chosen(TRUE)
+    asking <<- FALSE
+    shinyjs::addClass("precision_panel", "precision-chosen")   # stop intercepting
+    removeModal()
+  })
 
   # Group in use: the selected one if it still exists, else the first group
   current_group <- reactive({
@@ -90,7 +236,7 @@ volume_precision_server <- function(input, output, pipettes_db) {
              paste(p$name, collapse = ", "))
   })
 
-  reactive({
+  precision <- reactive({
     mode <- input$precision_mode %||% "pipette"
     if (identical(mode, "pipette")) {
       g <- current_group()
@@ -106,4 +252,8 @@ volume_precision_server <- function(input, output, pipettes_db) {
            show_pipettes = FALSE)
     }
   })
+  # dialog state, for tests
+  attr(precision, "dialog_done") <- chosen
+  attr(precision, "dialog_valid") <- dialog_choice_valid
+  precision
 }

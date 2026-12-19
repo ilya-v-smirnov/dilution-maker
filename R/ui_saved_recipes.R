@@ -13,6 +13,25 @@ RECIPE_SCENARIOS <- c(
 
 SORT_LEVEL_LABELS <- c("Sort by", "then by", "then by")
 
+# Export outputs: download (browser) button id -> file name prefix
+EXPORT_FILES <- c(
+  export_word        = "lab_instructions",
+  export_single_xlsx = "single_dilution_instructions",
+  export_multi_xlsx  = "multistep_dilution_plan",
+  export_mw_xlsx     = "mw_based_preparation",
+  export_dry_xlsx    = "dry_substance_preparation"
+)
+
+#' Export button pair: a download button (browser downloads) and a button
+#' that saves straight to the chosen export folder; only one is visible
+export_button <- function(ns, id, label, class = NULL) {
+  tagList(
+    downloadButton(ns(id), label, class = class),
+    shinyjs::hidden(actionButton(ns(paste0(id, "_to_folder")), label,
+                                 icon = icon("floppy-disk"), class = class))
+  )
+}
+
 # Short recipe-type labels for the sorting summary
 RECIPE_SHORT_LABELS <- c(
   single_dilution      = "Single",
@@ -43,8 +62,18 @@ saved_recipes_ui <- function(id) {
         wellPanel(
           fluidRow(
             column(4, h4(textOutput(ns("total_count")))),
-            column(4, downloadButton(ns("export_word"), "Export All (Word)", class = "btn-info")),
+            column(4, export_button(ns, "export_word", "Export All (Word)", class = "btn-info")),
             column(4, actionButton(ns("clear_all"), "Clear All Memory", class = "btn-danger"))
+          ),
+          tags$div(class = "d-flex flex-wrap align-items-center gap-2 mt-3",
+            tags$strong("Save exported files to:"),
+            uiOutput(ns("export_dir_label"), inline = TRUE),
+            actionButton(ns("choose_export_dir"), "Choose folder\u2026",
+                         icon = icon("folder-open"), class = "btn-sm btn-outline-primary"),
+            shinyjs::hidden(actionButton(ns("open_export_dir"), "Open folder",
+                                         class = "btn-sm btn-outline-secondary")),
+            shinyjs::hidden(actionButton(ns("reset_export_dir"), "Use browser downloads",
+                                         class = "btn-sm btn-outline-secondary"))
           )
         )
       )
@@ -95,10 +124,10 @@ saved_recipes_ui <- function(id) {
         wellPanel(
           h4("Scenario-Specific Excel Export"),
           fluidRow(
-            column(3, downloadButton(ns("export_single_xlsx"), "Single Dilution (.xlsx)")),
-            column(3, downloadButton(ns("export_multi_xlsx"), "Multi-Step (.xlsx)")),
-            column(3, downloadButton(ns("export_mw_xlsx"), "MW-Based (.xlsx)")),
-            column(3, downloadButton(ns("export_dry_xlsx"), "Dry Substance (.xlsx)"))
+            column(3, export_button(ns, "export_single_xlsx", "Single Dilution (.xlsx)")),
+            column(3, export_button(ns, "export_multi_xlsx", "Multi-Step (.xlsx)")),
+            column(3, export_button(ns, "export_mw_xlsx", "MW-Based (.xlsx)")),
+            column(3, export_button(ns, "export_dry_xlsx", "Dry Substance (.xlsx)"))
           )
         )
       )
@@ -106,7 +135,7 @@ saved_recipes_ui <- function(id) {
   )
 }
 
-saved_recipes_server <- function(id, memory) {
+saved_recipes_server <- function(id, memory, data_dir = "data") {
   moduleServer(id, function(input, output, session) {
     ns <- session$ns
 
@@ -316,37 +345,145 @@ saved_recipes_server <- function(id, memory) {
       showNotification("All recipes cleared.", type = "message", duration = 2)
     })
 
-    # --- Word Export ---
-    output$export_word <- downloadHandler(
-      filename = function() {
-        paste0("lab_instructions_", format(Sys.time(), "%Y%m%d_%H%M%S"), ".docx")
-      },
-      content = function(file) {
-        export_word_document(memory(), file,
-                             show_pipettes = isTRUE(input$show_pipettes),
-                             keep_warnings = isTRUE(input$keep_warnings),
-                             show_consumption = isTRUE(input$show_consumption))
+    # --- Export writers: output id -> function(file) ---
+    write_word <- function(file) {
+      export_word_document(memory(), file,
+                           show_pipettes = isTRUE(input$show_pipettes),
+                           keep_warnings = isTRUE(input$keep_warnings),
+                           show_consumption = isTRUE(input$show_consumption))
+    }
+    xlsx_writer <- function(scenario) {
+      function(file) {
+        export_scenario_excel(memory(), scenario, file,
+                              show_pipettes = isTRUE(input$show_pipettes),
+                              show_consumption = isTRUE(input$show_consumption))
       }
+    }
+    writers <- list(
+      export_word        = write_word,
+      export_single_xlsx = xlsx_writer("single_dilution"),
+      export_multi_xlsx  = xlsx_writer("multistep_dilution"),
+      export_mw_xlsx     = xlsx_writer("mw_based_preparation"),
+      export_dry_xlsx    = xlsx_writer("dry_substance")
     )
-
-    # --- Excel Exports ---
-    make_xlsx_handler <- function(scenario, filename_base) {
-      downloadHandler(
-        filename = function() {
-          paste0(filename_base, "_", format(Sys.time(), "%Y%m%d_%H%M%S"), ".xlsx")
-        },
-        content = function(file) {
-          export_scenario_excel(memory(), scenario, file,
-                                show_pipettes = isTRUE(input$show_pipettes),
-                                show_consumption = isTRUE(input$show_consumption))
-        }
-      )
+    export_filename <- function(id) {
+      paste0(EXPORT_FILES[[id]], "_", format(Sys.time(), "%Y%m%d_%H%M%S"),
+             if (id == "export_word") ".docx" else ".xlsx")
     }
 
-    output$export_single_xlsx <- make_xlsx_handler("single_dilution", "single_dilution_instructions")
-    output$export_multi_xlsx <- make_xlsx_handler("multistep_dilution", "multistep_dilution_plan")
-    output$export_mw_xlsx <- make_xlsx_handler("mw_based_preparation", "mw_based_preparation")
-    output$export_dry_xlsx <- make_xlsx_handler("dry_substance", "dry_substance_preparation")
+    # --- Export folder (NULL = browser downloads) ---
+    export_dir <- reactiveVal(get_export_dir(data_dir))
+
+    # A remembered folder that no longer exists: back to downloads
+    isolate({
+      d <- export_dir()
+      if (!is.null(d) && !dir.exists(d)) {
+        export_dir(NULL)
+        showNotification(paste0("Export folder not found: ", d,
+                                ". Files will be downloaded by the browser."),
+                         type = "warning", duration = 8)
+      }
+    })
+
+    output$export_dir_label <- renderUI({
+      d <- export_dir()
+      if (is.null(d)) {
+        tags$span(class = "text-muted", "browser downloads (default)")
+      } else {
+        tags$code(title = d, short_path(d))
+      }
+    })
+
+    # Show the download or the save-to-folder variant of every export button
+    observe({
+      to_folder <- !is.null(export_dir())
+      for (id in names(EXPORT_FILES)) {
+        shinyjs::toggle(id, condition = !to_folder)
+        shinyjs::toggle(paste0(id, "_to_folder"), condition = to_folder)
+      }
+      shinyjs::toggle("open_export_dir", condition = to_folder)
+      shinyjs::toggle("reset_export_dir", condition = to_folder)
+    })
+
+    use_export_dir <- function(d) {
+      problem <- export_dir_problem(d)
+      if (!is.null(problem)) {
+        showNotification(problem, type = "error", duration = 8)
+        return(FALSE)
+      }
+      d <- normalizePath(d, winslash = "\\")
+      set_export_dir(d, data_dir)
+      export_dir(d)
+      showNotification(paste0("Exported files will be saved to ", d), type = "message",
+                       duration = 4)
+      TRUE
+    }
+
+    observeEvent(input$choose_export_dir, {
+      d <- choose_directory(export_dir())
+      if (is.null(d)) return()           # dialog cancelled
+      if (is.na(d)) {
+        # no native dialog on this system: type the path instead
+        showModal(modalDialog(
+          title = "Folder for exported files",
+          textInput(ns("export_dir_typed"), "Folder path", value = export_dir() %||% "",
+                    width = "100%"),
+          footer = tagList(modalButton("Cancel"),
+                           actionButton(ns("export_dir_typed_ok"), "OK", class = "btn-primary"))
+        ))
+        return()
+      }
+      use_export_dir(d)
+    })
+
+    observeEvent(input$export_dir_typed_ok, {
+      if (use_export_dir(trimws(input$export_dir_typed))) removeModal()
+    })
+
+    observeEvent(input$reset_export_dir, {
+      set_export_dir(NULL, data_dir)
+      export_dir(NULL)
+      showNotification("Exported files will be downloaded by the browser.",
+                       type = "message", duration = 4)
+    })
+
+    observeEvent(input$open_export_dir, {
+      d <- export_dir()
+      problem <- export_dir_problem(d)
+      if (!is.null(problem)) {
+        showNotification(problem, type = "error", duration = 8)
+      } else {
+        open_folder(d)
+      }
+    })
+
+    # --- Exports: browser download, or straight to the export folder ---
+    lapply(names(EXPORT_FILES), function(id) {
+      output[[id]] <- downloadHandler(
+        filename = function() export_filename(id),
+        content = writers[[id]]
+      )
+      observeEvent(input[[paste0(id, "_to_folder")]], {
+        d <- export_dir()
+        problem <- export_dir_problem(d)
+        if (!is.null(problem)) {
+          showNotification(paste(problem, "Choose another folder."), type = "error",
+                           duration = 8)
+          return()
+        }
+        path <- unique_file_path(d, export_filename(id))
+        ok <- tryCatch({ writers[[id]](path); TRUE }, error = function(e) {
+          if (file.exists(path)) unlink(path)
+          showNotification(paste0("Export failed: ", conditionMessage(e)),
+                           type = "error", duration = 8)
+          FALSE
+        })
+        if (ok) {
+          showNotification(paste0("Saved: ", normalizePath(path, winslash = "\\")),
+                           type = "message", duration = 5)
+        }
+      })
+    })
   })
 }
 

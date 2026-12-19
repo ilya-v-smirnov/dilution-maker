@@ -99,7 +99,8 @@ mw_based_server <- function(id, memory, mw_db, stocks_db, pipettes_db) {
   moduleServer(id, function(input, output, session) {
 
     # --- Volume precision settings (shared panel) ---
-    precision <- volume_precision_server(input, output, pipettes_db)
+    precision <- volume_precision_server(input, output, pipettes_db,
+                                       tab_title = "MW-Based Preparation")
 
     # Update MW source radio buttons from real sheet names
     observe({
@@ -366,10 +367,11 @@ mw_based_server <- function(id, memory, mw_db, stocks_db, pipettes_db) {
       save_series_to_memory(memory, results())
     })
 
-    # Restore concentrations, volumes, precision and stock/manual inputs to
-    # their defaults; the selected MW source and substance are kept
+    # Restore concentrations, volumes and stock/manual inputs to their
+    # defaults; the selected MW source, substance and the volume precision
+    # chosen for this tab are kept
     observeEvent(input$clear_btn, {
-      for (id in c("conc_panel", "precision_panel", "use_stock",
+      for (id in c("conc_panel", "use_stock",
                    "substance_manual", "mw_manual")) {
         shinyjs::reset(id)
       }

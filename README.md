@@ -87,6 +87,14 @@ Single Dilution, Multi-Step Planner and MW-Based Preparation share a
 - **Manual**: volumes are rounded to a chosen number of significant figures
   (separately for stock and diluent).
 
+The first time you use any control of one of these tabs in a session (type
+in a field, open a list, tick a box, press a button), that action is held back
+and a dialog asks for the precision mode and the pipette group (or the
+significant figures) first, so the rounding is always chosen deliberately and
+never left at the default by accident. Each tab keeps its own choice; after it
+is made the tab works as usual, and the choice can still be changed in the
+panel.
+
 ### Saved Recipes
 
 Every calculation can be saved to the session memory. Saved recipes are
@@ -224,6 +232,14 @@ From the **Saved Recipes** tab:
   purity-corrected mass, volume precision settings); with reagent consumption
   on, an extra *Reagent consumption* sheet (amounts in µl or mg).
 
+**Where files are saved.** By default the browser downloads the files
+(usually to *Downloads*). With **Choose folder…** (*Save exported files to*)
+the files are written straight into a folder of your choice; the folder is
+remembered between sessions (`data/private/settings.json`). An existing file
+is never overwritten (`name (2).docx`, …). **Open folder** shows the folder,
+**Use browser downloads** switches back. The folder dialog opens on the
+computer that runs the app, so this is meant for the usual local use.
+
 ![Word export](docs/screenshots/word_export.png)
 
 ## Databases
@@ -239,7 +255,8 @@ data/
     ├── custom_substances.xlsx
     ├── custom_proteins.xlsx
     ├── available_stocks.xlsx
-    └── pipettes.xlsx
+    ├── pipettes.xlsx
+    └── settings.json              export folder (when chosen)
 ```
 
 Missing files are created when the app starts: Common databases from the
@@ -283,6 +300,7 @@ R/
 ├── validation.R          input checks and warnings
 ├── mw_database.R         database files: load, save, create missing
 ├── memory_manager.R      saved recipes, ordering and sorting
+├── export_folder.R       export folder: settings, folder dialog
 ├── series_input.R        lists of targets / volumes (series of recipes)
 ├── reagent_consumption.R totals per stock / diluent of a recipe group
 └── ui_*.R                one Shiny module per tab (+ volume precision panel,

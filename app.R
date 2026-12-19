@@ -86,7 +86,7 @@ server <- function(input, output, session) {
   multistep_dilution_server("multi_dil", memory, stocks_db, pipettes_db)
   mw_based_server("mw_based", memory, proteins_db, stocks_db, pipettes_db)
   dry_substance_server("dry_sub", memory, substances_db)
-  saved_recipes_server("recipes", memory)
+  saved_recipes_server("recipes", memory, data_dir = "data")
   history_panel_server("history", memory)
   mw_database_server("mw_db", proteins_db, substances_db, stocks_db, pipettes_db,
                      data_dir = "data")

@@ -88,7 +88,8 @@ multistep_dilution_server <- function(id, memory, stocks_db, pipettes_db) {
   moduleServer(id, function(input, output, session) {
 
     # --- Volume precision settings (shared panel) ---
-    precision <- volume_precision_server(input, output, pipettes_db)
+    precision <- volume_precision_server(input, output, pipettes_db,
+                                       tab_title = "Multi-Step Planner")
 
     # In pipette mode the minimum pipetting volume is taken from the
     # smallest enabled pipette and the field is locked

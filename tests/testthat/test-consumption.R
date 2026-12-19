@@ -67,7 +67,7 @@ test_that("Saved Recipes shows consumption only when the box is ticked", {
   m <- save_to_memory(m, calculate_single_dilution(1, "mg/ml", 10, UGML, 1, "ml",
                                                    solution_name = "Ab"))
   mem <- reactiveVal(m)
-  testServer(saved_recipes_server, args = list(memory = mem), {
+  testServer(saved_recipes_server, args = list(memory = mem, data_dir = local_data_dir()), {
     session$setInputs(show_pipettes = FALSE, keep_warnings = TRUE, show_consumption = FALSE)
     expect_false(grepl("Reagent consumption", output$single_dilution_recipes$html))
     session$setInputs(show_consumption = TRUE)
