@@ -6,13 +6,16 @@
 #
 # Defaults are used as the initial field values when the app (page) opens and
 # by the Clear button of each tab. The "Settings" tab edits and saves them.
-# Settings file helpers (load_app_settings / save_app_settings) are in
+# Each tab with a Volume Precision panel has its own dialog switch
+# (ask_precision). Settings file helpers (load_app_settings / save_app_settings) are in
 # export_folder.R.
 # ==============================================================================
 
 # Precision fields shared by the tabs with a Volume Precision panel.
 # pipette_group "" = the first group of the Pipettes database.
 PRECISION_SETTING_FIELDS <- list(
+  list(id = "ask_precision", label = "Ask for volume precision on the first use of this tab",
+       type = "check", default = TRUE),
   list(id = "precision_mode", label = "Volume precision mode", type = "choice",
        choices = c("Pipette-based" = "pipette", "Manual" = "manual"),
        default = "pipette"),
@@ -155,18 +158,16 @@ tab_defaults <- function(settings, tab) {
 }
 
 #' Whether the Volume Precision dialog is shown on the first use of a tab
-ask_precision_setting <- function(settings) {
-  v <- settings$ask_volume_precision
-  if (is.logical(v) && length(v) == 1 && !is.na(v)) v else TRUE
+ask_precision_setting <- function(settings, tab) {
+  !identical(tab_defaults(settings, tab)$ask_precision, FALSE)
 }
 
-#' Save tab defaults and the precision-dialog switch; other settings (such as
-#' the export folder) are kept
-save_user_defaults <- function(defaults, ask_precision, data_dir = "data") {
+#' Save tab defaults (with the precision-dialog switch of each tab); other
+#' settings (such as the export folder) are kept
+save_user_defaults <- function(defaults, data_dir = "data") {
   s <- load_app_settings(data_dir)
   s$tab_defaults <- lapply(setNames(names(SETTINGS_TABS), names(SETTINGS_TABS)),
                            function(tab) tab_defaults(list(tab_defaults = defaults), tab))
-  s$ask_volume_precision <- isTRUE(ask_precision)
   save_app_settings(s, data_dir)
 }
 
@@ -245,7 +246,8 @@ settings_ui <- function(id, settings = list()) {
         if (isTRUE(spec$precision)) {
           column(6, h5("Volume precision"),
                  tags$small(class = "text-muted d-block mb-2",
-                   "Used when the dialog is switched off, and as the panel's initial state."),
+                   "The panel starts with these values; the dialog, when switched on, ",
+                   "is filled in with them too."),
                  field_inputs(PRECISION_SETTING_FIELDS))
         }
       )
@@ -254,15 +256,6 @@ settings_ui <- function(id, settings = list()) {
 
   fluidRow(
     column(10, offset = 1,
-      wellPanel(
-        h4("General"),
-        checkboxInput(ns("ask_precision"),
-          "Ask for volume precision on the first use of each tab",
-          value = ask_precision_setting(settings)),
-        tags$small(class = "text-muted",
-          "When switched off, every tab starts with the volume precision set below ",
-          "and no dialog is shown.")
-      ),
       wellPanel(
         h4("Default values"),
         tags$small(class = "text-muted d-block mb-2",
@@ -316,7 +309,7 @@ settings_server <- function(id, app_settings, pipettes_db, data_dir = "data") {
     observeEvent(input$save_btn, {
       defs <- form_defaults()
       res <- tryCatch({
-        save_user_defaults(defs, input$ask_precision, data_dir)
+        save_user_defaults(defs, data_dir)
         NULL
       }, error = function(e) conditionMessage(e))
       if (is.null(res)) {
@@ -344,7 +337,6 @@ settings_server <- function(id, app_settings, pipettes_db, data_dir = "data") {
             choice = updateRadioButtons(session, iid, selected = v))
         }
       }
-      updateCheckboxInput(session, "ask_precision", value = TRUE)
       status(tags$div(class = "alert alert-info py-2 mt-3 small",
                       "Factory defaults restored in the form. Press Save settings to keep them."))
     })

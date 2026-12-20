@@ -139,9 +139,10 @@ and a dialog asks for the precision mode and the pipette group (or the
 significant figures) first, so the rounding is always chosen deliberately and
 never left at the default by accident. Each tab keeps its own choice; after it
 is made the tab works as usual, and the choice can still be changed in the
-panel. **Clear** keeps the selected precision settings. The dialog can be
-switched off in **Settings**; each tab then starts with the precision set
-there.
+panel. **Clear** keeps the selected precision settings. The dialog is filled
+in with the tab's precision from **Settings**, so it can simply be accepted
+with **Apply**, and it can be switched off there for each tab separately; the
+tab then starts with that precision without asking.
 
 ![Volume precision dialog with separate settings for stock and diluent](docs/screenshots/precision.png)
 
@@ -179,13 +180,13 @@ the History tab or Esc.
 The **Settings** tab holds the default values of every calculation tab
 (concentrations, units, volumes, diluent / solvent, planner and series
 parameters) and, for the tabs with a *Volume Precision* panel, the default
-precision mode, pipette group, *Show pipette* and significant figures. The
-switch *Ask for volume precision on the first use of each tab* turns the
-precision dialog on or off. Press **Save settings** to keep them between
+precision mode, pipette group, *Show pipette* and significant figures, and
+the switch *Ask for volume precision on the first use of this tab*, which turns
+the precision dialog of that tab on or off. Press **Save settings** to keep them between
 sessions (`data/private/settings.json`); **Restore factory defaults** fills the
 form with the built-in values (save to keep them). Fields start with the saved
 values when the app opens, and the **Clear** button of each tab restores them
-at once; precision defaults and the dialog switch apply the next time the app
+at once; precision defaults and the dialog switches apply the next time the app
 is opened.
 
 ### Databases

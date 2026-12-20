@@ -11,8 +11,9 @@
 # The first time the user touches any control of a tab in a session (field,
 # list, checkbox, button), that action is blocked and a dialog asks for the
 # mode (and the pipette group or significant figures) instead, so the choice
-# is never left at the default by accident. The dialog can be switched off
-# in the Settings tab; the panel then starts with the defaults set there.
+# is never left at the default by accident. The dialog is filled in with the
+# tab's settings from the Settings tab, and can be switched off there for each
+# tab separately; the panel then starts with those settings.
 # ==============================================================================
 
 # Client side of the precision dialog (included once per page). Until the
@@ -109,26 +110,32 @@ volume_precision_ui <- function(ns, panel_id = "precision_panel",
 }
 
 #' Modal asking for the volume precision the first time the user interacts
-#' with a tab in a session. No mode is preselected (and no group unless there is
-#' only one), so the choice is always a deliberate one.
-volume_precision_dialog <- function(ns, tab_title, groups, stock_sig = 3, diluent_sig = 3) {
+#' with a tab in a session. It is filled in with the tab's current settings
+#' (from the Settings tab at start); the user accepts them or changes them.
+#' @param mode,group preselected mode and pipette group (NULL = none)
+volume_precision_dialog <- function(ns, tab_title, groups, stock_sig = 3, diluent_sig = 3,
+                                    mode = NULL, group = NULL) {
   mode_is <- function(m) paste0("input['", ns("dlg_mode"), "'] == '", m, "'")
   modalDialog(
     title = paste0("Volume precision \u2014 ", tab_title),
     easyClose = FALSE,
     size = "m",
-    tags$p("Choose how volumes are rounded in this tab. ",
+    tags$p("Check how volumes are rounded in this tab: accept the settings below ",
+           "or change them. ",
            "The choice can be changed later in the ", tags$em("Volume Precision"),
            " panel."),
     radioButtons(ns("dlg_mode"), label = NULL,
                  choices = c("Pipette-based: round to the pipettes of a group" = "pipette",
                              "Manual: significant figures" = "manual"),
-                 selected = character(0), width = "100%"),
+                 selected = if (!is.null(mode) && mode %in% c("pipette", "manual")) mode
+                            else character(0),
+                 width = "100%"),
     conditionalPanel(
       condition = mode_is("pipette"),
       if (length(groups) > 0) {
         radioButtons(ns("dlg_group"), "Pipette group", choices = groups,
-                     selected = if (length(groups) == 1) groups else character(0))
+                     selected = if (!is.null(group) && group %in% groups) group
+                                else if (length(groups) == 1) groups else character(0))
       } else {
         tags$div(class = "alert alert-warning py-1 px-2 small",
                  "No pipette groups \u2014 volumes will be shown with 3 significant figures.")
@@ -179,10 +186,13 @@ volume_precision_server <- function(input, output, pipettes_db, tab_title = "",
   observeEvent(input$precision_interaction, {
     if (chosen() || asking) return()
     asking <<- TRUE
+    # filled in with the tab's current settings (initially from Settings)
     showModal(volume_precision_dialog(
       session$ns, tab_title, pipettes_db()$groups,
       stock_sig = isolate(input$stock_precision) %||% 3,
-      diluent_sig = isolate(input$diluent_precision) %||% 3))
+      diluent_sig = isolate(input$diluent_precision) %||% 3,
+      mode = isolate(input$precision_mode),
+      group = isolate(current_group())))
   })
 
   dialog_choice_valid <- reactive({
