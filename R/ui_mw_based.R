@@ -368,7 +368,7 @@ mw_based_server <- function(id, memory, mw_db, stocks_db, pipettes_db,
     observeEvent(input$save_btn, {
       req(results())
       if (length(negative_labels()) > 0) {
-        showNotification("Impossible dilution \u2014 recipe not saved.",
+        showNotification("Impossible dilution \u2014 result not saved.",
                          type = "error", duration = 4)
         return()
       }

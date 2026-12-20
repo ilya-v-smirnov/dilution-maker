@@ -2,8 +2,8 @@
 # ui_mw_database.R
 # Databases tab: left panel selector + add/remove forms,
 # right panel shows the currently selected database table.
-# Operates on four reactives: proteins_db, substances_db, stocks_db,
-# pipettes_db. Saves changes back to the corresponding xlsx files
+# Operates on five reactives: proteins_db, substances_db, stocks_db,
+# liquid_stocks_db, pipettes_db. Saves changes back to the corresponding xlsx files
 # (only the edited database file is rewritten).
 # ==============================================================================
 
@@ -18,6 +18,9 @@ DB_SELECTOR_GROUPS <- list(
     "Common proteins"   = "prot_common",
     "Custom proteins"   = "prot_custom",
     "Available stocks"  = "stocks"
+  ),
+  "Solutions" = c(
+    "Liquid stocks"     = "liquid_stocks"
   ),
   "Equipment" = c(
     "Pipettes"          = "pipettes"
@@ -62,9 +65,12 @@ mw_database_ui <- function(id) {
 
   sel_js <- paste0("input['", ns("db_selector"), "']")
   is_stocks_js     <- paste0(sel_js, " == 'stocks'")
+  is_liquid_js     <- paste0(sel_js, " == 'liquid_stocks'")
+  has_variants_js  <- paste0(is_stocks_js, " || ", is_liquid_js)
   is_pipettes_js   <- paste0(sel_js, " == 'pipettes'")
   not_pipettes_js  <- paste0(sel_js, " != 'pipettes'")
-  is_mw_js         <- paste0(sel_js, " != 'stocks' && ", sel_js, " != 'pipettes'")
+  is_mw_js         <- paste0(sel_js, " != 'stocks' && ", sel_js, " != 'pipettes' && ",
+                             sel_js, " != 'liquid_stocks'")
   is_subst_custom_js <- paste0(sel_js, " == 'subst_custom'")
 
   fluidRow(
@@ -150,6 +156,29 @@ mw_database_ui <- function(id) {
                     placeholder = "e.g. AF647 DOL 1.67")
         ),
 
+        # Liquid stock fields (reagent stock solutions made in the lab)
+        conditionalPanel(
+          condition = is_liquid_js,
+          fluidRow(
+            column(8, numericInput(ns("new_liq_conc"), "Concentration",
+                                   value = NA_real_, min = 0, step = 0.01)),
+            column(4, selectInput(ns("new_liq_units"), "\u00a0",
+                                  choices = SOLUTION_CONC_UNITS, selected = "M"))
+          ),
+          fluidRow(
+            column(8, textInput(ns("new_liq_solvent"), "Solvent", value = "water",
+                                placeholder = "e.g. water, DMSO")),
+            column(4, numericInput(ns("new_liq_ph"), "pH (optional)",
+                                   value = NA_real_, min = 0, max = 14, step = 0.1))
+          ),
+          textInput(ns("new_liq_date"), "Date (optional)", placeholder = "e.g. 12.10.2025"),
+          textInput(ns("new_liq_comments"), "Comments (optional)",
+                    placeholder = "e.g. fridge 2, shelf B"),
+          tags$small(class = "text-muted d-block mb-2",
+            "Use the substance name as in Dry substances, so that buffer recipes ",
+            "can offer this stock instead of weighing.")
+        ),
+
         actionButton(ns("add_btn"), "Add Entry",
                      class = "btn-success", width = "100%")
       ),
@@ -174,7 +203,7 @@ mw_database_ui <- function(id) {
                     choices = character(0)),
         # Variant selector for stocks (multiple variants per substance)
         conditionalPanel(
-          condition = is_stocks_js,
+          condition = has_variants_js,
           selectInput(ns("remove_variant"), "Variant",
                       choices = character(0))
         ),
@@ -194,7 +223,7 @@ mw_database_ui <- function(id) {
 }
 
 mw_database_server <- function(id, proteins_db, substances_db, stocks_db,
-                               pipettes_db, data_dir = "data") {
+                               liquid_stocks_db, pipettes_db, data_dir = "data") {
   moduleServer(id, function(input, output, session) {
 
     # Map the selector value to (type, sheet) pair
@@ -205,6 +234,7 @@ mw_database_server <- function(id, proteins_db, substances_db, stocks_db,
         "prot_common"  = list(type = "proteins",   sheet = "Common proteins"),
         "prot_custom"  = list(type = "proteins",   sheet = "Custom proteins"),
         "stocks"       = list(type = "stocks",     sheet = "Available stocks"),
+        "liquid_stocks" = list(type = "liquid_stocks", sheet = LIQUID_STOCKS_SHEET),
         "pipettes"     = list(type = "pipettes",   sheet = "Pipettes"),
         list(type = "substances", sheet = "Common substances")
       )
@@ -242,6 +272,8 @@ mw_database_server <- function(id, proteins_db, substances_db, stocks_db,
       } else if (info$type == "pipettes") {
         df <- group_pipettes(pipettes_db(), current_pip_group())
         df[, setdiff(names(df), "group"), drop = FALSE]
+      } else if (info$type == "liquid_stocks") {
+        liquid_stocks_db()$data
       } else {
         stocks_db()$data
       }
@@ -283,6 +315,7 @@ mw_database_server <- function(id, proteins_db, substances_db, stocks_db,
         names(out)[names(out) == "cat"] <- "cat#"
       }
       if ("conc" %in% names(out)) out$conc <- fmt_each(out$conc)
+      if ("pH" %in% names(out)) out$pH <- fmt_each(out$pH)
       out
     }, striped = TRUE, hover = TRUE, width = "100%")
 
@@ -306,19 +339,21 @@ mw_database_server <- function(id, proteins_db, substances_db, stocks_db,
       } else if ("purity" %in% names(df)) {
         sheet_labels(sort_mw_sheet(df))
       } else {
-        sort(unique(df$substance))
+        u <- unique(df$substance)
+        u[order(tolower(u))]
       }
       updateSelectInput(session, "remove_substance",
                         choices = substances,
                         selected = if (length(substances) > 0) substances[1] else character(0))
     })
 
-    # Variant dropdown only for stocks
+    # Variant dropdown only for stocks (available and liquid)
     observe({
       info <- db_info()
-      if (info$type != "stocks") return()
+      if (!info$type %in% c("stocks", "liquid_stocks")) return()
       req(input$remove_substance)
-      v <- get_stock_variants(stocks_db(), input$remove_substance)
+      v <- if (info$type == "stocks") get_stock_variants(stocks_db(), input$remove_substance)
+           else get_liquid_stock_variants(liquid_stocks_db(), input$remove_substance)
       updateSelectInput(session, "remove_variant",
                         choices = v$labels,
                         selected = if (length(v$labels) > 0) v$labels[1] else character(0))
@@ -338,6 +373,20 @@ mw_database_server <- function(id, proteins_db, substances_db, stocks_db,
       }
       pipettes_db(new_db)
       if (!is.null(msg)) showNotification(msg, type = "message", duration = 2)
+      TRUE
+    }
+
+    # Save helper for the Liquid stocks database
+    commit_liquid_stocks <- function(df) {
+      new_db <- list(data = sort_liquid_stocks(df), sheet_name = LIQUID_STOCKS_SHEET)
+      ok <- try(save_liquid_stocks_db(new_db, data_dir), silent = TRUE)
+      if (inherits(ok, "try-error")) {
+        showNotification(paste("Could not save liquid stocks file:",
+                               attr(ok, "condition")$message),
+                         type = "error", duration = 6)
+        return(FALSE)
+      }
+      liquid_stocks_db(new_db)
       TRUE
     }
 
@@ -385,6 +434,26 @@ mw_database_server <- function(id, proteins_db, substances_db, stocks_db,
 
       if (!nzchar(name)) {
         showNotification("Substance name is required.", type = "error", duration = 3)
+        return()
+      }
+
+      if (info$type == "liquid_stocks") {
+        # ---- Adding a liquid stock ----
+        res <- add_liquid_stock(liquid_stocks_db()$data, name,
+                                conc = input$new_liq_conc, units = input$new_liq_units,
+                                solvent = input$new_liq_solvent, pH = input$new_liq_ph,
+                                date = input$new_liq_date, comments = input$new_liq_comments)
+        if (!is.null(res$error)) {
+          showNotification(res$error, type = "error", duration = 5)
+          return()
+        }
+        if (!commit_liquid_stocks(res$data)) return()
+        updateTextInput(session, "new_substance", value = "")
+        updateNumericInput(session, "new_liq_conc", value = NA_real_)
+        updateNumericInput(session, "new_liq_ph", value = NA_real_)
+        updateTextInput(session, "new_liq_date", value = "")
+        updateTextInput(session, "new_liq_comments", value = "")
+        showNotification("Liquid stock added.", type = "message", duration = 2)
         return()
       }
 
@@ -551,6 +620,20 @@ mw_database_server <- function(id, proteins_db, substances_db, stocks_db,
         }
         commit_pipettes(df[-idx[1], , drop = FALSE],
                         paste0("Pipette '", target, "' removed from '", grp, "'."))
+        return()
+      }
+
+      if (info$type == "liquid_stocks") {
+        variant <- input$remove_variant
+        df <- liquid_stocks_db()$data
+        new_df <- remove_liquid_stock(df, target, variant %||% "")
+        if (nrow(new_df) == nrow(df)) {
+          showNotification("Select a liquid stock to remove.", type = "error", duration = 3)
+          return()
+        }
+        if (commit_liquid_stocks(new_df)) {
+          showNotification("Liquid stock removed.", type = "message", duration = 2)
+        }
         return()
       }
 

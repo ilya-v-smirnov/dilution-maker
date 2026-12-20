@@ -74,13 +74,13 @@ ui <- function(req) {
       dilution_series_ui("dil_series", tab_defaults(settings, "series"), ask("series"))
     ),
 
-    # --- Tab 6: Saved Recipes ---
-    tabPanel("Saved Recipes",
+    # --- Tab 6: Saved Results (everything saved to memory; export) ---
+    tabPanel("Saved Results",
       icon = icon("bookmark"),
       saved_recipes_ui("recipes")
     ),
 
-    # --- Tab 7: Databases (MW, stocks; module in R/ui_mw_database.R) ---
+    # --- Tab 7: Databases (MW, stocks, liquid stocks; R/ui_mw_database.R) ---
     tabPanel("Databases",
       icon = icon("database"),
       mw_database_ui("mw_db")
@@ -93,7 +93,7 @@ ui <- function(req) {
     )
   ),
 
-  # Slide-out history of saved recipes (right edge, over the page)
+  # Slide-out history of saved results (right edge, over the page)
   history_panel_ui("history")
   )
 }
@@ -108,6 +108,7 @@ server <- function(input, output, session) {
   proteins_db   <- reactiveVal(load_proteins_db("data"))
   substances_db <- reactiveVal(load_substances_db("data"))
   stocks_db     <- reactiveVal(load_stocks_db("data"))
+  liquid_stocks_db <- reactiveVal(load_liquid_stocks_db("data"))
   pipettes_db   <- reactiveVal(load_pipettes_db("data"))
 
   # --- Saved settings (defaults of the tabs, precision dialog switch) ---
@@ -131,8 +132,8 @@ server <- function(input, output, session) {
   settings_server("settings", app_settings, pipettes_db, data_dir = "data")
   saved_recipes_server("recipes", memory, data_dir = "data")
   history_panel_server("history", memory)
-  mw_database_server("mw_db", proteins_db, substances_db, stocks_db, pipettes_db,
-                     data_dir = "data")
+  mw_database_server("mw_db", proteins_db, substances_db, stocks_db, liquid_stocks_db,
+                     pipettes_db, data_dir = "data")
 }
 
 # ==============================================================================

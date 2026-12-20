@@ -41,6 +41,37 @@ canonical_conc_unit <- function(unit) {
   ifelse(is.na(idx), u, ALL_CONC_UNITS[idx])
 }
 
+# --- Units of solution components (liquid stocks, buffer recipes) -----------
+# Besides molar and mass concentrations, buffers use percent (w/v: g per
+# 100 ml; v/v: ml per 100 ml), fold concentrates (x) and activity (U/ml).
+
+PERCENT_CONC_UNITS <- c("% w/v", "% v/v")
+SOLUTION_CONC_UNITS <- c("M", "mM", "\u00b5M", "mg/ml", "\u00b5g/ml",
+                         PERCENT_CONC_UNITS, "x", "U/ml")
+
+#' Map hand-typed spellings of a solution unit to the canonical one:
+#' "%w/v", "% (w/v)", "w/v %" -> "% w/v"; "X" -> "x"; "u/mL" -> "U/ml";
+#' mass and molar units as in canonical_conc_unit(). A bare "%" is
+#' ambiguous (w/v or v/v) and is returned unchanged, like any other
+#' unrecognised unit.
+canonical_solution_unit <- function(unit) {
+  u <- trimws(as.character(unit))
+  key <- tolower(gsub("[[:space:]()]+", "", u))
+  out <- canonical_conc_unit(u)
+  out[key %in% c("%w/v", "w/v%", "%wt/vol", "wt/vol%")] <- "% w/v"
+  out[key %in% c("%v/v", "v/v%", "%vol/vol", "vol/vol%")] <- "% v/v"
+  out[key == "x"] <- "x"
+  out[key == "u/ml"] <- "U/ml"
+  out
+}
+
+#' Compact "value unit" text: "10% w/v", "10x", "0.5 M"
+format_value_unit <- function(value, unit) {
+  v <- vapply(value, num_plain, character(1), USE.NAMES = FALSE)
+  sep <- ifelse(startsWith(unit, "%") | unit == "x", "", " ")
+  paste0(v, sep, unit)
+}
+
 are_compatible_units <- function(unit1, unit2) {
   get_conc_type(unit1) == get_conc_type(unit2)
 }

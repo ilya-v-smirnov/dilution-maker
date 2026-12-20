@@ -102,8 +102,8 @@ test_that("Databases tab adds and removes custom substances and saves the file",
   a <- module_args()
   testServer(mw_database_server,
              args = list(proteins_db = a$proteins_db, substances_db = a$substances_db,
-                         stocks_db = a$stocks_db, pipettes_db = a$pipettes_db,
-                         data_dir = a$data_dir), {
+                         stocks_db = a$stocks_db, liquid_stocks_db = a$liquid_stocks_db,
+                         pipettes_db = a$pipettes_db, data_dir = a$data_dir), {
     session$setInputs(db_selector = "subst_custom", new_substance = "EDTA Na2", new_mw = 372.24,
                       new_supplier = "Merck", new_purity = 97, new_cat = "E5134", add_btn = 1)
     expect_equal(sheet_labels(a$substances_db()[["Custom substances"]]), "EDTA Na2 Merck 97%")
@@ -127,8 +127,8 @@ test_that("Databases tab adds stocks and pipettes", {
   a <- module_args()
   testServer(mw_database_server,
              args = list(proteins_db = a$proteins_db, substances_db = a$substances_db,
-                         stocks_db = a$stocks_db, pipettes_db = a$pipettes_db,
-                         data_dir = a$data_dir), {
+                         stocks_db = a$stocks_db, liquid_stocks_db = a$liquid_stocks_db,
+                         pipettes_db = a$pipettes_db, data_dir = a$data_dir), {
     session$setInputs(db_selector = "stocks", new_substance = "IgG", new_date = "01.01.2026",
                       new_conc = 2, new_units = "mg/ml", new_comments = "", add_btn = 1)
     expect_equal(nrow(load_stocks_db(a$data_dir)$data), 1)
@@ -142,6 +142,39 @@ test_that("Databases tab adds stocks and pipettes", {
     session$setInputs(new_pip_name = "Pbad", new_pip_min = 10, new_pip_max = 5,
                       new_pip_inc = 1, add_btn = 3)
     expect_false("Pbad" %in% a$pipettes_db()$data$name)
+  })
+})
+
+test_that("Databases tab adds and removes liquid stocks and saves the file", {
+  a <- module_args()
+  testServer(mw_database_server,
+             args = list(proteins_db = a$proteins_db, substances_db = a$substances_db,
+                         stocks_db = a$stocks_db, liquid_stocks_db = a$liquid_stocks_db,
+                         pipettes_db = a$pipettes_db, data_dir = a$data_dir), {
+    session$setInputs(db_selector = "liquid_stocks", new_substance = "Sodium azide",
+                      new_liq_conc = 10, new_liq_units = "% w/v", new_liq_solvent = "water",
+                      new_liq_ph = NA, new_liq_date = "", new_liq_comments = "fridge 2",
+                      add_btn = 1)
+    session$setInputs(new_substance = "EDTA", new_liq_conc = 0.5, new_liq_units = "M",
+                      new_liq_solvent = "water", new_liq_ph = 8, new_liq_date = "12.10.2025",
+                      new_liq_comments = "", add_btn = 2)
+    expect_equal(a$liquid_stocks_db()$data$substance, c("EDTA", "Sodium azide"))
+    on_disk <- load_liquid_stocks_db(a$data_dir)$data
+    expect_equal(on_disk$pH, c(8, NA))
+    expect_equal(on_disk$units, c("M", "% w/v"))
+
+    # the same stock again, a bad pH and a missing concentration are rejected
+    session$setInputs(new_substance = "edta", new_liq_conc = 0.5, new_liq_units = "M",
+                      new_liq_solvent = "water", new_liq_ph = 8, new_liq_date = "12.10.2025",
+                      add_btn = 3)
+    session$setInputs(new_substance = "Tris", new_liq_conc = 1, new_liq_ph = 15, add_btn = 4)
+    session$setInputs(new_substance = "Tris", new_liq_conc = NA, new_liq_ph = 8, add_btn = 5)
+    expect_equal(nrow(a$liquid_stocks_db()$data), 2)
+
+    # the variant list follows the chosen substance; removal saves the file
+    session$setInputs(remove_substance = "Sodium azide")
+    session$setInputs(remove_variant = "10% w/v, water - fridge 2", remove_btn = 1)
+    expect_equal(load_liquid_stocks_db(a$data_dir)$data$substance, "EDTA")
   })
 })
 
