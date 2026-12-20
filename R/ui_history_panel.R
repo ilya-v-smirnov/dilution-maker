@@ -120,11 +120,11 @@ history_panel_ui <- function(id) {
     tags$head(tags$style(HTML(HISTORY_PANEL_CSS)), tags$script(HTML(HISTORY_PANEL_JS))),
     tags$div(id = panel_id, class = "history-panel",
       tags$button(type = "button", class = "history-toggle", onclick = toggle_js,
-                  title = "History of saved recipes",
+                  title = "History of saved results",
                   "History", uiOutput(ns("count_badge"), inline = TRUE)),
       tags$div(class = "history-body",
         tags$div(class = "d-flex justify-content-between align-items-center",
-          tags$h5(class = "mb-0", icon("clock-rotate-left"), " Saved recipes history"),
+          tags$h5(class = "mb-0", icon("clock-rotate-left"), " Saved results history"),
           tags$button(type = "button", class = "btn btn-sm btn-outline-secondary",
                       title = "Close (Esc)", onclick = close_js, icon("xmark"))
         ),
@@ -173,7 +173,7 @@ history_panel_server <- function(id, memory) {
       if (nzchar(q)) {
         hay <- tolower(paste(e$name, e$target, e$volume, e$medium, e$type))
         e <- e[grepl(q, hay, fixed = TRUE), , drop = FALSE]
-        if (nrow(e) == 0) return(tags$p(class = "text-muted", "No matching recipes."))
+        if (nrow(e) == 0) return(tags$p(class = "text-muted", "No matching results."))
       }
 
       newest_first <- !identical(input$order, "asc")

@@ -16,7 +16,7 @@ dilution_series_ui <- function(id, defaults = tab_defaults(list(), "series"),
       column(4, id = ns("inputs_panel"),
         wellPanel(
           h4("Stock Solution"),
-          selectInput(ns("stock_id"), "Saved recipe", choices = character(0),
+          selectInput(ns("stock_id"), "Saved result", choices = character(0),
                       width = "100%"),
           uiOutput(ns("stock_info")),
           hr(),
@@ -78,7 +78,7 @@ dilution_series_ui <- function(id, defaults = tab_defaults(list(), "series"),
           uiOutput(ns("replace_note")),
           hr(),
           fluidRow(
-            column(4, actionButton(ns("save_btn"), "Save to Recipe",
+            column(4, actionButton(ns("save_btn"), "Save to Result",
                                    class = "btn-success", width = "100%")),
             column(4, actionButton(ns("clear_btn"), "Clear",
                                    class = "btn-default", width = "100%"))
@@ -139,7 +139,7 @@ dilution_series_server <- function(id, memory, pipettes_db,
     output$stock_info <- renderUI({
       if (length(series_stock_choices(memory())) == 0) {
         return(tags$div(class = "alert alert-info py-2 small",
-          "No saved recipes yet. Calculate a solution on another tab and use ",
+          "No saved results yet. Calculate a solution on another tab and use ",
           tags$em("Save to Memory"), "; it can then be the stock of a series."))
       }
       s <- stock_info()
@@ -206,7 +206,7 @@ dilution_series_server <- function(id, memory, pipettes_db,
       r <- stock_recipe()
       req(r, !is.null(r$series))
       tags$small(class = "text-muted",
-        "This recipe already has a dilution series; saving replaces it.")
+        "This result already has a dilution series; saving replaces it.")
     })
 
     output$details_table <- renderTable({
@@ -226,7 +226,7 @@ dilution_series_server <- function(id, memory, pipettes_db,
       })
       req(mem)
       memory(mem)
-      showNotification("Dilution series saved to the recipe.", type = "message", duration = 2)
+      showNotification("Dilution series saved to the result.", type = "message", duration = 2)
     })
 
     # Restore the series inputs; the selected stock recipe is kept and its

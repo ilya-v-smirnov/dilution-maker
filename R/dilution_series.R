@@ -46,7 +46,7 @@ series_stock_info <- function(r) {
       diluent = ip$solvent,
       base_df = 1),
     NULL)
-  if (is.null(info)) stop("This recipe cannot be used as the stock of a series.")
+  if (is.null(info)) stop("This result cannot be used as the stock of a series.")
 
   norm <- normalize_concentration(ip$target_concentration, ip$target_unit)
   first_line <- strsplit(r$instruction_text %||% "", "\n", fixed = TRUE)[[1]][1]
@@ -316,7 +316,7 @@ attach_series <- function(memory, memory_id, series) {
       return(memory)
     }
   }
-  stop("The stock recipe is no longer in memory.")
+  stop("The stock result is no longer in memory.")
 }
 
 #' Remove the series of a recipe

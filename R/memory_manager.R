@@ -27,7 +27,7 @@ save_to_memory <- function(memory, result) {
 
   # Add unique ID and save timestamp. The ID must stay unique even after
   # deletions and several saves within the same second, because the
-  # Saved Recipes tab uses it to identify which recipe to remove.
+  # Saved Results tab uses it to identify which recipe to remove.
   result$memory_id <- sprintf("%s_%s_%08x", scenario,
                               format(Sys.time(), "%Y%m%d%H%M%S"),
                               sample.int(.Machine$integer.max, 1))
@@ -103,7 +103,7 @@ scenario_display_name <- function(scenario) {
 # Ordering of saved recipes (manual Up/Down and automatic sorting)
 # ==============================================================================
 
-#' Sort criteria available in the Saved Recipes tab
+#' Sort criteria available in the Saved Results tab
 SORT_KEYS <- c("Substance name" = "name",
                "Target conc."   = "target",
                "Final volume"   = "volume")

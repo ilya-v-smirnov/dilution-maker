@@ -1,6 +1,6 @@
 # ==============================================================================
 # ui_saved_recipes.R
-# UI and server logic for Saved Recipes tab + Export
+# UI and server logic for Saved Results tab + Export
 # ==============================================================================
 
 # Recipe types in display order: memory slot -> heading
@@ -83,13 +83,13 @@ saved_recipes_ui <- function(id) {
       column(3,
         wellPanel(
           h4("Sorting"),
-          selectInput(ns("sort_type"), "Recipe type", choices = RECIPE_SCENARIOS),
+          selectInput(ns("sort_type"), "Result type", choices = RECIPE_SCENARIOS),
           lapply(seq_along(SORT_LEVEL_LABELS), sort_level_row),
           actionButton(ns("sort_btn"), "Sort", class = "btn-primary", width = "100%"),
           uiOutput(ns("sort_summary")),
           tags$small(class = "text-muted d-block mt-2",
-            "Criteria are set per recipe type; Sort applies all of them. ",
-            "Molar concentrations go before mass ones; unnamed recipes go last.")
+            "Criteria are set per result type; Sort applies all of them. ",
+            "Molar concentrations go before mass ones; unnamed results go last.")
         ),
         # Display / Word export options
         wellPanel(
@@ -101,7 +101,7 @@ saved_recipes_ui <- function(id) {
                         value = FALSE),
           tags$small(class = "text-muted d-block",
             "Totals of every stock / substance and diluent / solvent, ",
-            "shown after each recipe group (also in Word and Excel export).")
+            "shown after each result group (also in Word and Excel export).")
         )
       ),
       # ----- Right panel: recipe lists ---------------------------------------
@@ -140,7 +140,7 @@ saved_recipes_server <- function(id, memory, data_dir = "data") {
     ns <- session$ns
 
     output$total_count <- renderText({
-      paste0("Saved Recipes: ", count_saved(memory()))
+      paste0("Saved Results: ", count_saved(memory()))
     })
 
     # Button that reports `value` to one shared module input; buttons are
@@ -186,7 +186,7 @@ saved_recipes_server <- function(id, memory, data_dir = "data") {
         show_pip <- isTRUE(input$show_pipettes)
         keep_warn <- isTRUE(input$keep_warnings)
         if (length(recipes) == 0) {
-          return(tags$p(class = "text-muted", "No saved recipes."))
+          return(tags$p(class = "text-muted", "No saved results."))
         }
         n <- length(recipes)
 
@@ -240,7 +240,7 @@ saved_recipes_server <- function(id, memory, data_dir = "data") {
     # position, so it is unaffected by re-rendering and index shifts
     observeEvent(input$delete_recipe, {
       memory(remove_from_memory_by_id(memory(), input$delete_recipe))
-      showNotification("Recipe removed.", type = "message", duration = 2)
+      showNotification("Result removed.", type = "message", duration = 2)
     })
 
     # Remove only the dilution series of a recipe
@@ -332,8 +332,8 @@ saved_recipes_server <- function(id, memory, data_dir = "data") {
         showNotification(paste("Sorted:", paste(sorted, collapse = ", ")),
                          type = "message", duration = 3)
       } else {
-        showNotification(paste("Nothing to sort: set criteria for a recipe type",
-                               "that has at least two saved recipes."),
+        showNotification(paste("Nothing to sort: set criteria for a result type",
+                               "that has at least two saved results."),
                          type = "warning", duration = 5)
       }
     })
@@ -342,7 +342,7 @@ saved_recipes_server <- function(id, memory, data_dir = "data") {
     observeEvent(input$clear_all, {
       showModal(modalDialog(
         title = "Confirm",
-        "Are you sure you want to clear all saved recipes?",
+        "Are you sure you want to clear all saved results?",
         footer = tagList(
           modalButton("Cancel"),
           actionButton(ns("confirm_clear"), "Clear All", class = "btn-danger")
@@ -353,7 +353,7 @@ saved_recipes_server <- function(id, memory, data_dir = "data") {
     observeEvent(input$confirm_clear, {
       memory(clear_all_memory())
       removeModal()
-      showNotification("All recipes cleared.", type = "message", duration = 2)
+      showNotification("All results cleared.", type = "message", duration = 2)
     })
 
     # --- Export writers: output id -> function(file) ---
@@ -625,7 +625,7 @@ export_scenario_excel <- function(memory, scenario, filepath, show_pipettes = TR
   if (length(recipes) == 0) {
     wb <- openxlsx::createWorkbook()
     openxlsx::addWorksheet(wb, "Instructions")
-    openxlsx::writeData(wb, "Instructions", data.frame(Note = "No saved recipes for this scenario."))
+    openxlsx::writeData(wb, "Instructions", data.frame(Note = "No saved results for this scenario."))
     openxlsx::saveWorkbook(wb, filepath, overwrite = TRUE)
     return()
   }

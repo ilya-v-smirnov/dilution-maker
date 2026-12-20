@@ -73,16 +73,16 @@ to weigh is **corrected for purity** (an empty purity counts as 100%).
 In all four calculation tabs, **Target concentration** and **Final volume**
 accept a list of values separated by commas (a dot is the decimal
 separator), e.g. `100, 30, 10, 6, 3`. Every combination target × volume
-becomes a separate recipe, in the order the targets were entered (at most
-100 recipes); *Save to Memory* saves all of them. If any combination is
+becomes a separate result, in the order the targets were entered (at most
+100 results); *Save to Memory* saves all of them. If any combination is
 impossible (e.g. a target above the stock), nothing is calculated and the
 error names that combination.
 
-![Three target concentrations and two final volumes produce six recipes with a totals row](docs/screenshots/series_of_solutions.png)
+![Three target concentrations and two final volumes produce six results with a totals row](docs/screenshots/series_of_solutions.png)
 
 ### Dilution Series
 
-A series of dilutions made from a recipe already saved to memory (any
+A series of dilutions made from a result already saved to memory (any
 tab). Every solution of the series is made from the previous one:
 
 ```
@@ -93,20 +93,20 @@ Dilution series:
 ```
 
 The first volume of a line is taken from the previous solution (the saved
-recipe for line 2); DF is counted from the original stock. Two ways to define
+result for line 2); DF is counted from the original stock. Two ways to define
 the series:
 
 - **Fixed dilution factor** – dilution factor (whole or fractional), number of
   dilutions and the *remaining volume*: what is left of every solution after
   the next one is taken from it. All solutions get the same volumes (take
   remaining ÷ (factor − 1), add the remaining volume of diluent);
-  concentrations are given in the units of the saved recipe.
+  concentrations are given in the units of the saved result.
 - **Target concentrations** – decreasing concentrations (e.g. `30, 10, 6, 3`)
   and a *minimum remaining volume*. Volumes are calculated backwards from the
   last solution (which is just the minimum volume), so every solution leaves
   at least that volume.
 
-The series needs the saved recipe to hold enough solution for the first
+The series needs the saved result to hold enough solution for the first
 transfer plus the remaining volume; otherwise nothing is calculated. When
 the saved solution is only an intermediate, tick **Ignore insufficient stock
 volume**: the remaining volume is then not required (a warning is kept), but
@@ -118,9 +118,9 @@ totals and remaining volumes.
 
 ![Dilution Series starting from 50 nM dextran and showing transfers and remaining volumes for three twofold dilutions](docs/screenshots/dilution_series.png)
 
-*Save to Recipe* adds the series to the saved
-recipe, in its own section of Saved Recipes (saving again replaces it;
-*Remove series* there removes it). The series is part of the recipe in Word
+*Save to Result* adds the series to the saved
+result, in its own section of Saved Results (saving again replaces it;
+*Remove series* there removes it). The series is part of the result in Word
 (header Calibri 12 pt bold, dilutions Calibri Light 14 pt, both indented with
 a tab) and Excel export, and its diluent counts in the reagent consumption.
 
@@ -148,34 +148,34 @@ tab then starts with that precision without asking.
 
 ![Volume precision dialog with separate settings for stock and diluent](docs/screenshots/precision.png)
 
-### Saved Recipes
+### Saved Results
 
-Every calculation can be saved to the session memory. Saved recipes are
+Every calculation can be saved to the session memory. Saved results are
 grouped by scenario, can be reordered (Up/Down) or sorted by name, target
 concentration and final volume, and exported to Word or Excel.
 
-With **Calculate reagent consumption** (*Display* panel) each recipe group
+With **Calculate reagent consumption** (*Display* panel) each result group
 ends with the total volume of every stock (or mass of every dry substance)
 and of every diluent / solvent. A stock is identified by its name and
 concentration. Equivalent concentrations such as 100 mM and 0.1 M count
 together under the first label used. Diluent names are matched
 case-insensitively. Components are
-listed in the order of the recipes in the group (stocks first), so they
+listed in the order of the results in the group (stocks first), so they
 follow manual reordering and sorting. Totals are exact calculated amounts,
 without a dead-volume reserve; in a multi-step plan only step 1 uses the
 stock, and diluent is summed over all steps.
 
-![Saved Recipes showing the export destination, saved dextran series and total reagent consumption](docs/screenshots/saved_recipes.png)
+![Saved Results showing the export destination, saved dextran series and total reagent consumption](docs/screenshots/saved_recipes.png)
 
 **History panel.** The **History** tab on the right edge of the window (on
-every tab) slides out a panel over the page with all saved recipes, sorted
+every tab) slides out a panel over the page with all saved results, sorted
 by the time they were saved (*Newest first* by default, or *Oldest first*;
 numbers always follow the order of saving): name, type, target concentration, final volume and
-diluent, with a counter per recipe type and a filter. It is a quick reminder
+diluent, with a counter per result type and a filter. It is a quick reminder
 of what is already saved and what is still to be done. Close it with ✕,
 the History tab or Esc.
 
-![History panel listing nine saved recipes by time with a search field and a badge for the attached series](docs/screenshots/history.png)
+![History panel listing nine saved results by time with a search field and a badge for the attached series](docs/screenshots/history.png)
 
 ### Settings
 
@@ -193,8 +193,9 @@ is opened.
 
 ### Databases
 
-Molecular weights, available stocks and pipettes are edited inside the app
-(**Databases** tab) and saved to Excel files (see [Databases](#databases)).
+Molecular weights, available stocks, liquid stocks and pipettes are edited
+inside the app (**Databases** tab) and saved to Excel files (see
+[Databases](#databases)).
 
 ![Pipette database showing the working group, volume ranges, increments and enabled pipettes](docs/screenshots/databases.png)
 
@@ -292,7 +293,7 @@ enabled pipettes and masses below 1 mg or 1 µg.
 
 ## Export
 
-From the **Saved Recipes** tab:
+From the **Saved Results** tab:
 
 - **Export All (Word)** – one `.docx` (`lab_instructions_<date>_<time>.docx`)
   with all saved instructions grouped by scenario, optionally with pipette
@@ -326,12 +327,13 @@ data/
     ├── custom_substances.xlsx
     ├── custom_proteins.xlsx
     ├── available_stocks.xlsx
+    ├── liquid_stocks.xlsx
     ├── pipettes.xlsx
     └── settings.json              export folder, Settings tab (when saved)
 ```
 
 Missing files are created when the app starts: Common databases from the
-built-in lists, Custom databases and Available stocks empty, Pipettes with a
+built-in lists, Custom databases, Available stocks and Liquid stocks empty, Pipettes with a
 standard Gilson PIPETMAN set (P2–P1000). Existing files are never
 overwritten.
 
@@ -345,11 +347,19 @@ pipettes stay on your computer. **Back up this folder yourself.**
 | `private/custom_substances.xlsx` | Custom substances | `substance`, `MW`, `supplier`, `purity` (%), `cat` |
 | `private/custom_proteins.xlsx` | Custom proteins | `substance`, `MW` |
 | `private/available_stocks.xlsx` | Available stocks | `substance`, `date`, `conc`, `units`, `comments` |
+| `private/liquid_stocks.xlsx` | Liquid stocks | `substance`, `conc`, `units`, `solvent`, `pH`, `date`, `comments` |
 | `private/pipettes.xlsx` | Pipettes | `group`, `name`, `min_volume`, `max_volume`, `increment` (µl), `enabled` |
 | | Groups | `group` (pipette groups in creation order) |
 
 MW is in Da (g/mol). Stock `units` are any of the app's concentration units
 (e.g. `mg/ml`, `µM`). A stock is matched to a protein by its `substance` name.
+
+**Liquid stocks** are reagent stock solutions made in the lab (e.g. 10% w/v
+sodium azide, 0.5 M EDTA pH 8.0), kept apart from the protein Available
+stocks. Their `units` are `M`, `mM`, `µM`, `mg/ml`, `µg/ml`, `% w/v`, `% v/v`,
+`x` or `U/ml`; `pH`, `date` and `comments` (e.g. where the stock is kept) are
+optional. Give a stock the same `substance` name as in Dry substances, so that
+buffer recipes can find it.
 
 > **Updating an older copy.** Versions before November 2026 kept all
 > databases in `data/molecular_weights_*.xlsx`, `data/available_stocks.xlsx`
@@ -365,16 +375,17 @@ R/
 ├── unit_conversion.R     units ↔ internal units
 ├── dilution_calculations.R   single-step dilution
 ├── dilution_planner.R    multi-step planner
-├── dilution_series.R     dilution series from a saved recipe
+├── dilution_series.R     dilution series from a saved result
 ├── molarity_calculations.R   MW conversion, dry substance (purity)
 ├── pipettes.R            pipette database, selection and rounding
 ├── formatting.R          significant figures, display units
 ├── validation.R          input checks and warnings
 ├── mw_database.R         database files: load, save, create missing
-├── memory_manager.R      saved recipes, ordering and sorting
+├── liquid_stocks.R       Liquid stocks database (reagent stock solutions)
+├── memory_manager.R      saved results, ordering and sorting
 ├── export_folder.R       export folder: settings, folder dialog
-├── series_input.R        lists of targets / volumes (series of recipes)
-├── reagent_consumption.R totals per stock / diluent of a recipe group
+├── series_input.R        lists of targets / volumes (series of results)
+├── reagent_consumption.R totals per stock / diluent of a result group
 └── ui_*.R                one Shiny module per tab (+ volume precision panel,
                           history panel; ui_settings.R: Settings tab and
                           default values of the tabs)
@@ -395,7 +406,7 @@ technical metadata), which is used for display, memory, and export.
 
 The `tests/testthat` suite (461 checks) covers unit conversion, formatting,
 all calculation scenarios with hand-calculated reference values, pipette
-selection, series input, reagent consumption, saved recipes, database
+selection, series input, reagent consumption, saved results, database
 files, Word/Excel export, and every tab
 through `shiny::testServer`. Tests run in temporary folders and never modify
 `data/`.

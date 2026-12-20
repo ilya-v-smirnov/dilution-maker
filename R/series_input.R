@@ -12,7 +12,7 @@ MAX_SERIES_SIZE <- 100
 #' Placeholder / hint shown under list-capable fields
 SERIES_HINT <- paste(
   "Several values separated by commas (e.g. 100, 30, 10) make a series:",
-  "one recipe per target \u00d7 volume combination.")
+  "one result per target \u00d7 volume combination.")
 
 #' Parse a list of positive numbers typed by the user.
 #'
@@ -60,7 +60,7 @@ series_grid <- function(target_input, target_unit, volume_input, volume_unit) {
   if (n > MAX_SERIES_SIZE) {
     return(list(ok = FALSE, grid = empty, errors = paste0(
       "Too many combinations: ", length(t$values), " targets \u00d7 ",
-      length(v$values), " volumes = ", n, " recipes (maximum ", MAX_SERIES_SIZE, ").")))
+      length(v$values), " volumes = ", n, " results (maximum ", MAX_SERIES_SIZE, ").")))
   }
 
   # expand.grid varies its first argument fastest: volume inner, target outer
@@ -134,7 +134,7 @@ save_series_to_memory <- function(memory, results) {
   for (r in results) mem <- save_to_memory(mem, r)
   memory(mem)
   n <- length(results)
-  showNotification(if (n == 1) "Saved to memory!" else paste0("Saved ", n, " recipes to memory!"),
+  showNotification(if (n == 1) "Saved to memory!" else paste0("Saved ", n, " results to memory!"),
                    type = "message", duration = 2)
 }
 
