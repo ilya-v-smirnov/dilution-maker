@@ -5,13 +5,14 @@
 #   - Pipette-based (default): volumes rounded to the increment of the
 #     best-matching enabled pipette of the selected pipette group
 #     (Databases -> Pipettes); each tab keeps its own group choice for the
-#     session (first group by default)
+#     session (the group set in Settings, else the first group)
 #   - Manual: significant figures for stock and diluent volumes
 # Only displayed volumes are rounded; calculations stay exact.
 # The first time the user touches any control of a tab in a session (field,
 # list, checkbox, button), that action is blocked and a dialog asks for the
 # mode (and the pipette group or significant figures) instead, so the choice
-# is never left at the default by accident.
+# is never left at the default by accident. The dialog can be switched off
+# in the Settings tab; the panel then starts with the defaults set there.
 # ==============================================================================
 
 # Client side of the precision dialog (included once per page). Until the
@@ -60,10 +61,19 @@ inline_radio_gap <- function(input_id, gap = "1.5rem") {
 }
 
 #' Volume Precision panel (call inside a module UI)
-volume_precision_ui <- function(ns, panel_id = "precision_panel") {
+#' @param defaults tab defaults (see tab_defaults() in ui_settings.R): the
+#'   initial precision_mode, show_pipettes, stock_precision, diluent_precision
+#' @param ask FALSE = no dialog: the panel starts as already chosen
+volume_precision_ui <- function(ns, panel_id = "precision_panel",
+                                defaults = NULL, ask = TRUE) {
   mode_is <- function(m) paste0("input['", ns("precision_mode"), "'] == '", m, "'")
+  d <- function(key, factory) {
+    v <- defaults[[key]]
+    if (is.null(v)) factory else v
+  }
 
   wellPanel(id = ns(panel_id),
+    class = if (!isTRUE(ask)) "precision-chosen",
     `data-precision-input` = ns("precision_interaction"),
     singleton(tags$head(tags$script(HTML(PRECISION_DIALOG_JS)))),
     h4("Volume Precision"),
@@ -71,7 +81,7 @@ volume_precision_ui <- function(ns, panel_id = "precision_panel") {
     inline_radio_gap(ns("precision_mode")),
     radioButtons(ns("precision_mode"), label = NULL,
                  choices = c("Pipette-based" = "pipette", "Manual" = "manual"),
-                 selected = "pipette", inline = TRUE),
+                 selected = d("precision_mode", "pipette"), inline = TRUE),
     conditionalPanel(
       condition = mode_is("pipette"),
       tags$small(class = "text-muted",
@@ -80,7 +90,8 @@ volume_precision_ui <- function(ns, panel_id = "precision_panel") {
       radioButtons(ns("pipette_group"), "Pipette group",
                    choices = character(0), selected = character(0)),
       uiOutput(ns("enabled_pipettes_info")),
-      checkboxInput(ns("show_pipettes"), "Show pipette in instruction", value = FALSE)
+      checkboxInput(ns("show_pipettes"), "Show pipette in instruction",
+                    value = d("show_pipettes", FALSE))
     ),
     conditionalPanel(
       condition = mode_is("manual"),
@@ -89,9 +100,9 @@ volume_precision_ui <- function(ns, panel_id = "precision_panel") {
       br(), br(),
       fluidRow(
         column(6, numericInput(ns("stock_precision"), "Stock volume",
-                               value = 3, min = 1, max = 10, step = 1)),
+                               value = d("stock_precision", 3), min = 1, max = 10, step = 1)),
         column(6, numericInput(ns("diluent_precision"), "Diluent volume",
-                               value = 3, min = 1, max = 10, step = 1))
+                               value = d("diluent_precision", 3), min = 1, max = 10, step = 1))
       )
     )
   )
@@ -140,15 +151,28 @@ volume_precision_dialog <- function(ns, tab_title, groups, stock_sig = 3, diluen
 
 #' Server side of the Volume Precision panel (call inside moduleServer).
 #' @param tab_title tab name shown in the dialog title
+#' @param defaults tab defaults; pipette_group is the group selected first
+#'   ("" or a missing group = the first group of the database)
+#' @param ask reactive: FALSE = no dialog, the panel's settings are used as is
 #' @return reactive precision list:
 #'   list(mode, stock_sig, diluent_sig, group, pipettes, show_pipettes);
 #'   attributes dialog_done / dialog_valid hold the dialog state
-volume_precision_server <- function(input, output, pipettes_db, tab_title = "") {
+volume_precision_server <- function(input, output, pipettes_db, tab_title = "",
+                                    defaults = NULL, ask = reactive(TRUE)) {
   session <- getDefaultReactiveDomain()
+  preferred_group <- defaults$pipette_group %||% ""
 
   # --- Dialog on the first interaction with the tab -------------------------
   chosen <- reactiveVal(FALSE)   # precision confirmed in this session
   asking <- FALSE                # dialog currently shown
+
+  # Dialog switched off in Settings: the tab counts as chosen
+  observe({
+    if (!isTRUE(ask()) && !isolate(chosen())) {
+      chosen(TRUE)
+      shinyjs::addClass("precision_panel", "precision-chosen")
+    }
+  })
 
   # one click sends several events (pointerdown, mousedown, click):
   # show the dialog once, never re-render it under the user's hands
@@ -207,11 +231,18 @@ volume_precision_server <- function(input, output, pipettes_db, tab_title = "") 
     removeModal()
   })
 
-  # Group in use: the selected one if it still exists, else the first group
+  # Group to select when none (or a deleted one) is selected: the default
+  # group from Settings if it exists, else the first group
+  fallback_group <- function(groups) {
+    if (nzchar(preferred_group) && preferred_group %in% groups) preferred_group
+    else if (length(groups) > 0) groups[1] else NULL
+  }
+
+  # Group in use: the selected one if it still exists, else the fallback
   current_group <- reactive({
     groups <- pipettes_db()$groups
     g <- input$pipette_group
-    if (!is.null(g) && g %in% groups) g else if (length(groups) > 0) groups[1] else NULL
+    if (!is.null(g) && g %in% groups) g else fallback_group(groups)
   })
 
   # Keep the group radio buttons in sync with the database (creation order);
@@ -224,7 +255,7 @@ volume_precision_server <- function(input, output, pipettes_db, tab_title = "") 
     if (!identical(groups, isolate(shown_groups())) || (!valid && length(groups) > 0)) {
       updateRadioButtons(session, "pipette_group",
                          choices = if (length(groups) > 0) groups else character(0),
-                         selected = if (valid) g else if (length(groups) > 0) groups[1] else character(0))
+                         selected = if (valid) g else fallback_group(groups) %||% character(0))
       shown_groups(groups)
     }
   })

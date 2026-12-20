@@ -5,8 +5,10 @@
 # series is saved into the stock recipe, in its own Saved Recipes section.
 # ==============================================================================
 
-dilution_series_ui <- function(id) {
+dilution_series_ui <- function(id, defaults = tab_defaults(list(), "series"),
+    ask_precision = TRUE) {
   ns <- NS(id)
+  d <- defaults
   mode_is <- function(m) paste0("input['", ns("series_mode"), "'] == '", m, "'")
 
   tagList(
@@ -23,20 +25,20 @@ dilution_series_ui <- function(id) {
           radioButtons(ns("series_mode"), label = NULL,
                        choices = c("Fixed dilution factor" = "factor",
                                    "Target concentrations" = "targets"),
-                       selected = "factor", width = "100%"),
+                       selected = d$series_mode, width = "100%"),
           conditionalPanel(
             condition = mode_is("factor"),
             fluidRow(
               column(6, numericInput(ns("factor"), "Dilution factor",
-                                     value = 2, min = 1, step = 0.5)),
+                                     value = d$factor, min = 1, step = 0.5)),
               column(6, numericInput(ns("n_dilutions"), "Number of dilutions",
-                                     value = 3, min = 1, step = 1))
+                                     value = d$n_dilutions, min = 1, step = 1))
             ),
             fluidRow(
               column(9, numericInput(ns("remain_vol"), "Remaining volume",
-                                     value = 2, min = 0)),
+                                     value = d$remain_vol, min = 0)),
               column(3, selectInput(ns("remain_vol_unit"), "\u00a0",
-                                    choices = VOLUME_UNITS, selected = "ml"))
+                                    choices = VOLUME_UNITS, selected = d$remain_vol_unit))
             ),
             tags$small(class = "text-muted d-block mb-2",
               "Volume left of every solution after the next one is taken from it. ",
@@ -52,9 +54,9 @@ dilution_series_ui <- function(id) {
             ),
             fluidRow(
               column(9, numericInput(ns("min_vol"), "Minimum remaining volume",
-                                     value = 1, min = 0)),
+                                     value = d$min_vol, min = 0)),
               column(3, selectInput(ns("min_vol_unit"), "\u00a0",
-                                    choices = VOLUME_UNITS, selected = "ml"))
+                                    choices = VOLUME_UNITS, selected = d$min_vol_unit))
             ),
             tags$small(class = "text-muted d-block mb-2",
               "Decreasing concentrations separated by commas; every solution is made ",
@@ -63,9 +65,9 @@ dilution_series_ui <- function(id) {
           textInput(ns("diluent"), "Diluent", value = ""),
           checkboxInput(ns("ignore_insufficient"),
                         "Ignore insufficient stock volume (stock is an intermediate)",
-                        value = FALSE)
+                        value = d$ignore_insufficient)
         ),
-        volume_precision_ui(ns)
+        volume_precision_ui(ns, defaults = d, ask = ask_precision)
       ),
       column(8,
         wellPanel(
@@ -91,12 +93,16 @@ dilution_series_ui <- function(id) {
   )
 }
 
-dilution_series_server <- function(id, memory, pipettes_db) {
+dilution_series_server <- function(id, memory, pipettes_db,
+                                   defaults = reactive(tab_defaults(list(), "series")),
+                                   ask_precision = reactive(TRUE)) {
   moduleServer(id, function(input, output, session) {
 
     # --- Volume precision settings (shared panel) ---
     precision <- volume_precision_server(input, output, pipettes_db,
-                                         tab_title = "Dilution Series")
+                                         tab_title = "Dilution Series",
+                                         defaults = isolate(defaults()),
+                                         ask = ask_precision)
 
     # --- Stock recipes from memory; keep the selection when memory changes ---
     observe({
@@ -230,6 +236,7 @@ dilution_series_server <- function(id, memory, pipettes_db) {
                    "targets", "min_vol", "min_vol_unit", "ignore_insufficient")) {
         shinyjs::reset(id)
       }
+      apply_tab_defaults(session, "series", defaults())
       s <- stock_info()
       if (!is.null(s)) {
         updateTextInput(session, "diluent", value = s$diluent %||% "")

@@ -5,8 +5,10 @@
 # stocks DB, autofills and locks Stock concentration & unit.
 # ==============================================================================
 
-single_dilution_ui <- function(id) {
+single_dilution_ui <- function(id, defaults = tab_defaults(list(), "single"),
+    ask_precision = TRUE) {
   ns <- NS(id)
+  d <- defaults
 
   use_stock_off <- paste0("!input['", ns("use_stock"), "']")
   use_stock_on  <- paste0("input['", ns("use_stock"), "']")
@@ -36,27 +38,27 @@ single_dilution_ui <- function(id) {
 
           fluidRow(
             column(9, numericInput(ns("stock_val"), "Stock concentration",
-                                   value = 1, min = 0, step = 0.1)),
+                                   value = d$stock_val, min = 0, step = 0.1)),
             column(3, selectInput(ns("stock_unit"), "\u00a0",
-                                  choices = ALL_CONC_UNITS, selected = "mg/ml"))
+                                  choices = ALL_CONC_UNITS, selected = d$stock_unit))
           ),
           fluidRow(
-            column(9, series_text_input(ns("target_val"), "Target concentration", "10")),
+            column(9, series_text_input(ns("target_val"), "Target concentration", d$target_val)),
             column(3, selectInput(ns("target_unit"), "\u00a0",
-                                  choices = ALL_CONC_UNITS, selected = "\u00b5g/ml"))
+                                  choices = ALL_CONC_UNITS, selected = d$target_unit))
           ),
           fluidRow(
-            column(9, series_text_input(ns("final_vol"), "Final volume", "10")),
+            column(9, series_text_input(ns("final_vol"), "Final volume", d$final_vol)),
             column(3, selectInput(ns("final_vol_unit"), "\u00a0",
-                                  choices = VOLUME_UNITS, selected = "ml"))
+                                  choices = VOLUME_UNITS, selected = d$final_vol_unit))
           ),
           tags$small(class = "text-muted d-block mb-2", SERIES_HINT),
-          textInput(ns("diluent"), "Diluent", value = "PBS"),
+          textInput(ns("diluent"), "Diluent", value = d$diluent),
           checkboxInput(ns("use_approx"),
                         paste0("Use approximation when DF > ", APPROX_DF_THRESHOLD),
-                        value = TRUE)
+                        value = d$use_approx)
         ),
-        volume_precision_ui(ns)
+        volume_precision_ui(ns, defaults = d, ask = ask_precision)
       ),
       column(8,
         wellPanel(
@@ -81,13 +83,17 @@ single_dilution_ui <- function(id) {
   )
 }
 
-single_dilution_server <- function(id, memory, stocks_db, pipettes_db) {
+single_dilution_server <- function(id, memory, stocks_db, pipettes_db,
+                                   defaults = reactive(tab_defaults(list(), "single")),
+                                   ask_precision = reactive(TRUE)) {
   moduleServer(id, function(input, output, session) {
     ns <- session$ns
 
     # --- Volume precision settings (shared panel) ---
     precision <- volume_precision_server(input, output, pipettes_db,
-                                       tab_title = "Single Dilution")
+                                       tab_title = "Single Dilution",
+                                       defaults = isolate(defaults()),
+                                       ask = ask_precision)
 
     # --- Populate substance dropdown when stocks change or checkbox toggles ---
     observe({
@@ -255,9 +261,11 @@ single_dilution_server <- function(id, memory, stocks_db, pipettes_db) {
       save_series_to_memory(memory, results())
     })
 
-    # Reset recipe inputs only, preserving the chosen precision.
+    # Reset recipe inputs to the defaults from Settings, preserving the
+    # chosen precision.
     observeEvent(input$clear_btn, {
       shinyjs::reset("inputs_panel")
+      apply_tab_defaults(session, "single", defaults())
     })
   })
 }

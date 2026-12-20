@@ -18,7 +18,11 @@ init_data_files("data")
 # UI
 # ==============================================================================
 
-ui <- tagList(
+# A function, so that every page load uses the current saved settings
+ui <- function(req) {
+  settings <- load_app_settings("data")
+  ask <- ask_precision_setting(settings)
+  tagList(
   useShinyjs(),
   tags$head(tags$style(HTML(SERIES_TOTAL_CSS))),
   navbarPage(
@@ -28,31 +32,31 @@ ui <- tagList(
     # --- Tab 1: Single Dilution ---
     tabPanel("Single Dilution",
       icon = icon("flask"),
-      single_dilution_ui("single_dil")
+      single_dilution_ui("single_dil", tab_defaults(settings, "single"), ask)
     ),
 
     # --- Tab 2: Multi-Step Planner ---
     tabPanel("Multi-Step Planner",
       icon = icon("layer-group"),
-      multistep_dilution_ui("multi_dil")
+      multistep_dilution_ui("multi_dil", tab_defaults(settings, "multi"), ask)
     ),
 
     # --- Tab 3: MW-Based Preparation ---
     tabPanel("MW-Based Preparation",
       icon = icon("atom"),
-      mw_based_ui("mw_based")
+      mw_based_ui("mw_based", tab_defaults(settings, "mw"), ask)
     ),
 
     # --- Tab 4: Dry Substance ---
     tabPanel("Dry Substance",
       icon = icon("weight-hanging"),
-      dry_substance_ui("dry_sub")
+      dry_substance_ui("dry_sub", tab_defaults(settings, "dry"))
     ),
 
     # --- Tab 5: Dilution Series (from a saved recipe) ---
     tabPanel("Dilution Series",
       icon = icon("vials"),
-      dilution_series_ui("dil_series")
+      dilution_series_ui("dil_series", tab_defaults(settings, "series"), ask)
     ),
 
     # --- Tab 6: Saved Recipes ---
@@ -65,12 +69,19 @@ ui <- tagList(
     tabPanel("Databases",
       icon = icon("database"),
       mw_database_ui("mw_db")
+    ),
+
+    # --- Tab 8: Settings (defaults kept between sessions) ---
+    tabPanel("Settings",
+      icon = icon("gear"),
+      settings_ui("settings", settings)
     )
   ),
 
   # Slide-out history of saved recipes (right edge, over the page)
   history_panel_ui("history")
-)
+  )
+}
 
 # ==============================================================================
 # Server
@@ -84,15 +95,25 @@ server <- function(input, output, session) {
   stocks_db     <- reactiveVal(load_stocks_db("data"))
   pipettes_db   <- reactiveVal(load_pipettes_db("data"))
 
+  # --- Saved settings (defaults of the tabs, precision dialog switch) ---
+  app_settings <- reactiveVal(load_app_settings("data"))
+  defaults_of <- function(tab) reactive(tab_defaults(app_settings(), tab))
+  ask_precision <- reactive(ask_precision_setting(app_settings()))
+
   # --- Session memory ---
   memory <- reactiveVal(init_memory())
 
   # --- Module servers ---
-  single_dilution_server("single_dil", memory, stocks_db, pipettes_db)
-  multistep_dilution_server("multi_dil", memory, stocks_db, pipettes_db)
-  mw_based_server("mw_based", memory, proteins_db, stocks_db, pipettes_db)
-  dry_substance_server("dry_sub", memory, substances_db)
-  dilution_series_server("dil_series", memory, pipettes_db)
+  single_dilution_server("single_dil", memory, stocks_db, pipettes_db,
+                         defaults_of("single"), ask_precision)
+  multistep_dilution_server("multi_dil", memory, stocks_db, pipettes_db,
+                            defaults_of("multi"), ask_precision)
+  mw_based_server("mw_based", memory, proteins_db, stocks_db, pipettes_db,
+                  defaults_of("mw"), ask_precision)
+  dry_substance_server("dry_sub", memory, substances_db, defaults_of("dry"))
+  dilution_series_server("dil_series", memory, pipettes_db,
+                         defaults_of("series"), ask_precision)
+  settings_server("settings", app_settings, pipettes_db, data_dir = "data")
   saved_recipes_server("recipes", memory, data_dir = "data")
   history_panel_server("history", memory)
   mw_database_server("mw_db", proteins_db, substances_db, stocks_db, pipettes_db,
