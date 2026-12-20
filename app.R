@@ -74,19 +74,25 @@ ui <- function(req) {
       dilution_series_ui("dil_series", tab_defaults(settings, "series"), ask("series"))
     ),
 
-    # --- Tab 6: Saved Results (everything saved to memory; export) ---
+    # --- Tab 6: Buffers & Solutions (recipe library; R/ui_buffers.R) ---
+    tabPanel("Buffers & Solutions",
+      icon = icon("flask-vial"),
+      buffers_ui("buffers")
+    ),
+
+    # --- Tab 7: Saved Results (everything saved to memory; export) ---
     tabPanel("Saved Results",
       icon = icon("bookmark"),
       saved_recipes_ui("recipes")
     ),
 
-    # --- Tab 7: Databases (MW, stocks, liquid stocks; R/ui_mw_database.R) ---
+    # --- Tab 8: Databases (MW, stocks, liquid stocks; R/ui_mw_database.R) ---
     tabPanel("Databases",
       icon = icon("database"),
       mw_database_ui("mw_db")
     ),
 
-    # --- Tab 8: Settings (defaults kept between sessions) ---
+    # --- Tab 9: Settings (defaults kept between sessions) ---
     tabPanel("Settings",
       icon = icon("gear"),
       settings_ui("settings", settings)
@@ -109,6 +115,7 @@ server <- function(input, output, session) {
   substances_db <- reactiveVal(load_substances_db("data"))
   stocks_db     <- reactiveVal(load_stocks_db("data"))
   liquid_stocks_db <- reactiveVal(load_liquid_stocks_db("data"))
+  buffer_recipes_db <- reactiveVal(load_buffer_recipes_db("data"))
   pipettes_db   <- reactiveVal(load_pipettes_db("data"))
 
   # --- Saved settings (defaults of the tabs, precision dialog switch) ---
@@ -129,6 +136,8 @@ server <- function(input, output, session) {
   dry_substance_server("dry_sub", memory, substances_db, defaults_of("dry"))
   dilution_series_server("dil_series", memory, pipettes_db,
                          defaults_of("series"), ask_precision("series"))
+  buffers_server("buffers", buffer_recipes_db, substances_db, liquid_stocks_db,
+                 data_dir = "data")
   settings_server("settings", app_settings, pipettes_db, data_dir = "data")
   saved_recipes_server("recipes", memory, data_dir = "data")
   history_panel_server("history", memory)

@@ -1,0 +1,222 @@
+# Buffer recipes database (Buffers & Solutions tab): groups, recipes, steps
+
+builtin_db <- function() {
+  b <- get_builtin_buffer_recipes()
+  clean_buffer_recipes_db(b$groups, b$recipes, b$items)
+}
+
+test_that("built-in recipes are the two Biacore buffers", {
+  db <- builtin_db()
+  expect_equal(db$groups, "Biacore buffers")
+  expect_equal(recipe_names(db, "Biacore buffers"), c("HBS-Ca", "HBS-EP+"))
+  ep <- get_recipe_items(db, "HBS-EP+")
+  expect_equal(ep$type, c("component", "component", "component", "component", "ph",
+                          "component", "qs"))
+  expect_equal(ep$substance[ep$type == "component"],
+               c("HEPES", "NaCl", "EDTA disodium dihydrate", "Sodium azide", "Tween-20"))
+  expect_equal(ep$conc[ep$type == "component"], c(10, 150, 3, 0.05, 0.05))
+  expect_equal(get_recipe_header(db, "HBS-EP+")$max_factor, 10)
+  expect_equal(get_recipe_header(db, "HBS-Ca")$max_factor, 1)
+  expect_match(tail(get_recipe_items(db, "HBS-Ca")$text, 1), "Re-filter")
+  expect_length(buffer_recipe_warnings(db, "HBS-EP+"), 0)
+})
+
+test_that("the recipes file is created with the built-in recipes and round-trips", {
+  d <- local_data_dir()
+  suppressMessages(init_data_files(d))
+  expect_true(file.exists(db_file_path(d, "buffer_recipes")))
+  expect_equal(readxl::excel_sheets(db_file_path(d, "buffer_recipes")),
+               c("Groups", "Recipes", "Items"))
+  db <- load_buffer_recipes_db(d)
+  expect_equal(db, builtin_db())
+
+  db <- add_recipe_group(db, "Flow cytometry buffers")$db
+  db <- add_recipe(db, recipe_header("FACS buffer", "Flow cytometry buffers",
+                                     volume = 500, volume_units = "ml",
+                                     solvent = "PBS"))$db
+  db <- set_recipe_items(db, "FACS buffer", rbind(
+    recipe_item("component", "FBS", conc = 2, units = "% v/v", form = "liquid", scales = FALSE),
+    recipe_item("qs")))
+  save_buffer_recipes_db(db, d)
+  re <- load_buffer_recipes_db(d)
+  expect_equal(re, db)
+  expect_false(get_recipe_items(re, "FACS buffer")$scales[1])
+  # empty groups are kept, in their order
+  re <- add_recipe_group(re, "Empty group")$db
+  save_buffer_recipes_db(re, d)
+  expect_equal(load_buffer_recipes_db(d)$groups,
+               c("Biacore buffers", "Flow cytometry buffers", "Empty group"))
+})
+
+test_that("a hand-edited file is tidied on loading", {
+  d <- local_data_dir()
+  path <- db_file_path(d, "buffer_recipes")
+  dir.create(dirname(path), recursive = TRUE)
+  openxlsx::write.xlsx(list(
+    Recipes = data.frame(recipe = c("TBS", "TBS", NA), group = c("", "x", "y"),
+                         volume = c(1, 1, 1), volume_units = c("L", "L", "L"),
+                         stringsAsFactors = FALSE),
+    Items = data.frame(recipe = c("TBS", "TBS", "Ghost", "TBS"), position = c(5, 2, 1, 9),
+                       type = c("Component", "qs", "qs", "bogus"),
+                       substance = c("Tris", "", "", ""), conc = c(50, NA, NA, NA),
+                       units = c("MM", "", "", ""), scales = c("FALSE", NA, NA, NA),
+                       stringsAsFactors = FALSE)), path)
+  db <- load_buffer_recipes_db(d)
+  expect_equal(db$recipes$recipe, "TBS")
+  expect_equal(db$groups, "Ungrouped")
+  it <- get_recipe_items(db, "TBS")
+  expect_equal(it$type, c("qs", "component"))           # ordered by position, bogus dropped
+  expect_equal(it$position, 1:2)
+  expect_equal(it$units[2], "mM")
+  expect_false(it$scales[2])
+  expect_equal(db$recipes$factor, 1)
+})
+
+test_that("pH targets: a value, a range or a set", {
+  expect_equal(parse_ph_targets("7.4"), list(kind = "value", values = 7.4))
+  expect_equal(parse_ph_targets("7.2-7.4"), list(kind = "range", values = c(7.2, 7.4)))
+  expect_equal(parse_ph_targets("7,4; 8.0"), list(kind = "set", values = c(7.4, 8)))
+  expect_match(parse_ph_targets("")$error, "required")
+  expect_match(parse_ph_targets("neutral")$error, "Cannot read")
+  expect_match(parse_ph_targets("7.4-7.2")$error, "lower")
+  expect_match(parse_ph_targets("15")$error, "between")
+})
+
+test_that("steps are validated and described", {
+  expect_match(validate_recipe_item(recipe_item("component", "", conc = 1, units = "mM")),
+               "Substance")
+  expect_match(validate_recipe_item(recipe_item("component", "NaCl", conc = 0, units = "mM")),
+               "positive")
+  expect_match(validate_recipe_item(recipe_item("component", "NaCl", conc = 1, units = "g")),
+               "Unknown unit")
+  expect_match(validate_recipe_item(recipe_item("component", "X", conc = 150, units = "% w/v")),
+               "100%")
+  expect_match(validate_recipe_item(recipe_item("ph", ph_targets = "abc")), "Cannot read")
+  expect_match(validate_recipe_item(recipe_item("action")), "Describe")
+  expect_null(validate_recipe_item(recipe_item("qs")))
+
+  expect_equal(recipe_item_label(recipe_item("component", "EDTA", alternatives = "EDTA Na2; X",
+                                             conc = 3, units = "mM", form = "dry",
+                                             scales = FALSE, text = "dissolve first")),
+               "EDTA (or EDTA Na2, X) \u2014 3 mM, dry [not scaled; dissolve first]")
+  expect_equal(recipe_item_label(recipe_item("ph", ph_targets = "7.4; 8.0", ph_temp = 25,
+                                             titrant = "HCl")),
+               "Adjust pH to 7.4; 8.0 at 25 \u00b0C with HCl")
+  expect_equal(recipe_item_label(recipe_item("qs")), "Bring to the final volume")
+  expect_equal(split_alternatives(" a ; ;b"), c("a", "b"))
+})
+
+test_that("steps can be inserted, replaced, moved and deleted", {
+  it <- get_recipe_items(builtin_db(), "HBS-Ca")
+  n <- nrow(it)
+  ins <- insert_recipe_item(it, recipe_item("action", text = "Degas"), after = 0)$items
+  expect_equal(ins$text[1], "Degas")
+  expect_equal(ins$position, seq_len(n + 1))
+  expect_equal(insert_recipe_item(it, recipe_item("action", text = "End"))$items$text[n + 1], "End")
+  expect_match(insert_recipe_item(it, recipe_item("action"))$error, "Describe")
+
+  up <- move_recipe_item(it, 2, -1)
+  expect_equal(up$substance[1:2], c("NaCl", "HEPES"))
+  expect_equal(move_recipe_item(it, 1, -1), it)                # out of range: unchanged
+  expect_equal(nrow(delete_recipe_item(it, 1)), n - 1)
+
+  rep <- update_recipe_item(it, 3, recipe_item("component", "CaCl2", conc = 5, units = "mM"))$items
+  expect_equal(rep$conc[3], 5)
+  expect_equal(rep$recipe[3], "HBS-Ca")
+  expect_match(update_recipe_item(it, 99, recipe_item("qs"))$error, "Select")
+})
+
+test_that("groups and recipes: add, rename, clone, delete", {
+  db <- builtin_db()
+  expect_match(add_recipe_group(db, "biacore BUFFERS")$error, "already exists")
+  expect_match(add_recipe(db, recipe_header("hbs-ca", "Biacore buffers"))$error, "already exists")
+  expect_match(add_recipe(db, recipe_header("New", "No such group"))$error, "Group not found")
+  expect_match(add_recipe(db, recipe_header("New", "Biacore buffers", volume = 0))$error,
+               "volume")
+  expect_match(add_recipe(db, recipe_header("New", "Biacore buffers", factor = 10,
+                                            max_factor = 5))$error, "maximum factor")
+
+  db <- rename_recipe_group(db, "Biacore buffers", "SPR buffers")$db
+  expect_equal(unique(db$recipes$group), "SPR buffers")
+
+  db <- clone_recipe(db, "HBS-Ca", "HBS-Mg")$db
+  expect_equal(nrow(get_recipe_items(db, "HBS-Mg")), nrow(get_recipe_items(db, "HBS-Ca")))
+  expect_match(clone_recipe(db, "HBS-Ca", "HBS-Mg")$error, "already exists")
+
+  # a nested recipe follows a rename of the recipe it uses
+  db <- add_recipe_group(db, "Stocks")$db
+  db <- add_recipe(db, recipe_header("Mix", "Stocks"))$db
+  db <- set_recipe_items(db, "Mix", recipe_item("component", "HBS-Mg", conc = 1, units = "x"))
+  h <- get_recipe_header(db, "HBS-Mg")
+  h$recipe <- "HBS-Mg2"
+  db <- update_recipe_header(db, "HBS-Mg", h)$db
+  expect_equal(get_recipe_items(db, "Mix")$substance, "HBS-Mg2")
+  expect_equal(nested_recipes(db, "Mix"), "HBS-Mg2")
+
+  # self-use is reported, not blocked
+  loop <- set_recipe_items(db, "HBS-Mg2", rbind(get_recipe_items(db, "HBS-Mg2"),
+    recipe_item("component", "Mix", conc = 1, units = "x")))
+  expect_true(any(grepl("uses itself", buffer_recipe_warnings(loop, "Mix"))))
+  expect_true(any(grepl("no components", buffer_recipe_warnings(
+    set_recipe_items(db, "Mix", recipe_item("qs")), "Mix"))))
+
+  db <- delete_recipe(db, "Mix")$db
+  expect_false("Mix" %in% db$items$recipe)
+  db <- delete_recipe_group(db, "SPR buffers")$db
+  expect_equal(nrow(db$recipes), 0)
+  expect_equal(db$groups, "Stocks")
+})
+
+test_that("Recipe library edits recipes and saves the file", {
+  a <- module_args()
+  suppressMessages(init_data_files(a$data_dir))
+  rdb <- reactiveVal(load_buffer_recipes_db(a$data_dir))
+  testServer(buffers_server,
+             args = list(recipes_db = rdb, substances_db = a$substances_db,
+                         liquid_stocks_db = a$liquid_stocks_db, data_dir = a$data_dir), {
+    session$setInputs(group = "Biacore buffers", recipe = "HBS-Ca")
+    expect_equal(current_recipe(), "HBS-Ca")
+
+    # new group and recipe (starts with a 'bring to volume' step)
+    session$setInputs(group_name = "Flow cytometry buffers", create_group = 1)
+    expect_true("Flow cytometry buffers" %in% rdb()$groups)
+    session$setInputs(group = "Flow cytometry buffers", recipe_name = "FACS buffer",
+                      new_recipe = 1)
+    expect_equal(get_recipe_items(rdb(), "FACS buffer")$type, "qs")
+    session$setInputs(recipe = "FACS buffer")
+
+    # add a component before the qs step
+    session$setInputs(step = "1", s_type = "component", s_substance = "FBS",
+                      s_alternatives = NULL, s_conc = 2, s_units = "% v/v", s_form = "liquid",
+                      s_scales = FALSE, s_note = "")
+    session$setInputs(insert_step = 1)
+    expect_equal(get_recipe_items(rdb(), "FACS buffer")$type, c("component", "qs"))
+    expect_equal(get_recipe_items(rdb(), "FACS buffer")$substance[1], "FBS")
+
+    # an action at the end, then moved up above 'bring to volume'
+    session$setInputs(s_type = "action", s_action = "Filter (0.22 um)", append_step = 1)
+    session$setInputs(step = "3", step_up = 1)
+    expect_equal(get_recipe_items(rdb(), "FACS buffer")$type, c("component", "action", "qs"))
+    session$setInputs(step = "2", step_delete = 1)
+
+    # invalid step is rejected
+    session$setInputs(s_type = "component", s_conc = NA, insert_step = 2)
+    expect_equal(nrow(get_recipe_items(rdb(), "FACS buffer")), 2)
+
+    # details: rename and save; file on disk follows
+    session$setInputs(h_name = "FACS buffer 2% FBS", h_group = "Flow cytometry buffers",
+                      h_description = "", h_volume = 500, h_volume_units = "ml",
+                      h_factor = 1, h_max_factor = NA, h_solvent = "PBS",
+                      h_sterilization = "filter", h_storage = "4 \u00b0C", h_source = "",
+                      h_notes = "", save_header = 1)
+    on_disk <- load_buffer_recipes_db(a$data_dir)
+    expect_equal(get_recipe_header(on_disk, "FACS buffer 2% FBS")$solvent, "PBS")
+    expect_equal(get_recipe_items(on_disk, "FACS buffer 2% FBS")$substance[1], "FBS")
+
+    # delete the step, then the recipe (after confirmation)
+    session$setInputs(recipe = "FACS buffer 2% FBS", step = "1", step_delete = 1)
+    expect_equal(get_recipe_items(rdb(), "FACS buffer 2% FBS")$type, "qs")
+    session$setInputs(delete_recipe = 1, confirm_delete_recipe = 1)
+    expect_false("FACS buffer 2% FBS" %in% rdb()$recipes$recipe)
+  })
+})
