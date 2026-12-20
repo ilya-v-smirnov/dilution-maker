@@ -4,8 +4,9 @@
 # MW lookup: Common / Custom substances databases (see R/mw_database.R)
 # ==============================================================================
 
-dry_substance_ui <- function(id) {
+dry_substance_ui <- function(id, defaults = tab_defaults(list(), "dry")) {
   ns <- NS(id)
+  d <- defaults
 
   tagList(
     fluidRow(
@@ -38,15 +39,15 @@ dry_substance_ui <- function(id) {
         wellPanel(id = ns("target_panel"),
           h4("Target Solution"),
           fluidRow(
-            column(9, series_text_input(ns("target_val"), "Target concentration", "100")),
-            column(3, selectInput(ns("target_unit"), " ", choices = ALL_CONC_UNITS, selected = "mM"))
+            column(9, series_text_input(ns("target_val"), "Target concentration", d$target_val)),
+            column(3, selectInput(ns("target_unit"), " ", choices = ALL_CONC_UNITS, selected = d$target_unit))
           ),
           fluidRow(
-            column(9, series_text_input(ns("final_vol"), "Final volume", "10")),
-            column(3, selectInput(ns("final_vol_unit"), " ", choices = VOLUME_UNITS, selected = "ml"))
+            column(9, series_text_input(ns("final_vol"), "Final volume", d$final_vol)),
+            column(3, selectInput(ns("final_vol_unit"), " ", choices = VOLUME_UNITS, selected = d$final_vol_unit))
           ),
           tags$small(class = "text-muted d-block mb-2", SERIES_HINT),
-          textInput(ns("solvent"), "Solvent", value = "Water")
+          textInput(ns("solvent"), "Solvent", value = d$solvent)
         )
       ),
       column(8,
@@ -70,7 +71,8 @@ dry_substance_ui <- function(id) {
   )
 }
 
-dry_substance_server <- function(id, memory, mw_db) {
+dry_substance_server <- function(id, memory, mw_db,
+                                 defaults = reactive(tab_defaults(list(), "dry"))) {
   moduleServer(id, function(input, output, session) {
 
     # Update radio button labels from actual sheet names
@@ -237,6 +239,7 @@ dry_substance_server <- function(id, memory, mw_db) {
       for (id in c("target_panel", "substance_manual", "mw_manual", "purity_manual")) {
         shinyjs::reset(id)
       }
+      apply_tab_defaults(session, "dry", defaults())
     })
   })
 }

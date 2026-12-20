@@ -139,7 +139,10 @@ and a dialog asks for the precision mode and the pipette group (or the
 significant figures) first, so the rounding is always chosen deliberately and
 never left at the default by accident. Each tab keeps its own choice; after it
 is made the tab works as usual, and the choice can still be changed in the
-panel. **Clear** keeps the selected precision settings.
+panel. **Clear** keeps the selected precision settings. The dialog is filled
+in with the tab's precision from **Settings**, so it can simply be accepted
+with **Apply**, and it can be switched off there for each tab separately; the
+tab then starts with that precision without asking.
 
 ![Volume precision dialog with separate settings for stock and diluent](docs/screenshots/precision.png)
 
@@ -171,6 +174,20 @@ of what is already saved and what is still to be done. Close it with ✕,
 the History tab or Esc.
 
 ![History panel listing nine saved recipes by time with a search field and a badge for the attached series](docs/screenshots/history.png)
+
+### Settings
+
+The **Settings** tab holds the default values of every calculation tab
+(concentrations, units, volumes, diluent / solvent, planner and series
+parameters) and, for the tabs with a *Volume Precision* panel, the default
+precision mode, pipette group, *Show pipette* and significant figures, and
+the switch *Ask for volume precision on the first use of this tab*, which turns
+the precision dialog of that tab on or off. Press **Save settings** to keep them between
+sessions (`data/private/settings.json`); **Restore factory defaults** fills the
+form with the built-in values (save to keep them). Fields start with the saved
+values when the app opens, and the **Clear** button of each tab restores them
+at once; precision defaults and the dialog switches apply the next time the app
+is opened.
 
 ### Databases
 
@@ -308,7 +325,7 @@ data/
     ├── custom_proteins.xlsx
     ├── available_stocks.xlsx
     ├── pipettes.xlsx
-    └── settings.json              export folder (when chosen)
+    └── settings.json              export folder, Settings tab (when saved)
 ```
 
 Missing files are created when the app starts: Common databases from the
@@ -357,7 +374,8 @@ R/
 ├── series_input.R        lists of targets / volumes (series of recipes)
 ├── reagent_consumption.R totals per stock / diluent of a recipe group
 └── ui_*.R                one Shiny module per tab (+ volume precision panel,
-                          history panel)
+                          history panel; ui_settings.R: Settings tab and
+                          default values of the tabs)
 data/                     databases (see above)
 tests/testthat/           test suite
 setup.R, run_app.R        install packages, start the app

@@ -4,8 +4,10 @@
 # Supports "Use available stock" (substance + variant from stocks DB).
 # ==============================================================================
 
-multistep_dilution_ui <- function(id) {
+multistep_dilution_ui <- function(id, defaults = tab_defaults(list(), "multi"),
+    ask_precision = TRUE) {
   ns <- NS(id)
+  d <- defaults
 
   use_stock_off <- paste0("!input['", ns("use_stock"), "']")
   use_stock_on  <- paste0("input['", ns("use_stock"), "']")
@@ -34,32 +36,32 @@ multistep_dilution_ui <- function(id) {
 
           fluidRow(
             column(9, numericInput(ns("stock_val"), "Stock concentration",
-                                   value = 10, min = 0, step = 0.1)),
+                                   value = d$stock_val, min = 0, step = 0.1)),
             column(3, selectInput(ns("stock_unit"), "\u00a0",
-                                  choices = ALL_CONC_UNITS, selected = "mg/ml"))
+                                  choices = ALL_CONC_UNITS, selected = d$stock_unit))
           ),
           fluidRow(
-            column(9, series_text_input(ns("target_val"), "Target concentration", "1")),
+            column(9, series_text_input(ns("target_val"), "Target concentration", d$target_val)),
             column(3, selectInput(ns("target_unit"), "\u00a0",
-                                  choices = ALL_CONC_UNITS, selected = "ng/ml"))
+                                  choices = ALL_CONC_UNITS, selected = d$target_unit))
           ),
           fluidRow(
-            column(9, series_text_input(ns("final_vol"), "Final volume", "10")),
+            column(9, series_text_input(ns("final_vol"), "Final volume", d$final_vol)),
             column(3, selectInput(ns("final_vol_unit"), "\u00a0",
-                                  choices = VOLUME_UNITS, selected = "ml"))
+                                  choices = VOLUME_UNITS, selected = d$final_vol_unit))
           ),
           tags$small(class = "text-muted d-block mb-2", SERIES_HINT),
-          textInput(ns("diluent"), "Diluent", value = "PBS"),
+          textInput(ns("diluent"), "Diluent", value = d$diluent),
           hr(),
           h5("Planner Settings"),
           numericInput(ns("max_df"), "Max DF per step",
-                       value = 500, min = 2, max = 10000, step = 10),
+                       value = d$max_df, min = 2, max = 10000, step = 10),
           numericInput(ns("min_pipette"), "Min pipetting volume (\u00b5l)",
-                       value = 0.5, min = 0.1, max = 10, step = 0.1),
+                       value = d$min_pipette, min = 0.1, max = 10, step = 0.1),
           numericInput(ns("intermediate_vol"), "Preferred intermediate volume (\u00b5l)",
-                       value = 500, min = 50, max = 50000, step = 50)
+                       value = d$intermediate_vol, min = 50, max = 50000, step = 50)
         ),
-        volume_precision_ui(ns)
+        volume_precision_ui(ns, defaults = d, ask = ask_precision)
       ),
       column(8,
         wellPanel(
@@ -84,12 +86,16 @@ multistep_dilution_ui <- function(id) {
   )
 }
 
-multistep_dilution_server <- function(id, memory, stocks_db, pipettes_db) {
+multistep_dilution_server <- function(id, memory, stocks_db, pipettes_db,
+                                      defaults = reactive(tab_defaults(list(), "multi")),
+                                      ask_precision = reactive(TRUE)) {
   moduleServer(id, function(input, output, session) {
 
     # --- Volume precision settings (shared panel) ---
     precision <- volume_precision_server(input, output, pipettes_db,
-                                       tab_title = "Multi-Step Planner")
+                                       tab_title = "Multi-Step Planner",
+                                       defaults = isolate(defaults()),
+                                       ask = ask_precision)
 
     # In pipette mode the minimum pipetting volume is taken from the
     # smallest enabled pipette and the field is locked
@@ -289,9 +295,11 @@ multistep_dilution_server <- function(id, memory, stocks_db, pipettes_db) {
       save_series_to_memory(memory, results())
     })
 
-    # Reset recipe inputs only, preserving the chosen precision.
+    # Reset recipe inputs to the defaults from Settings, preserving the
+    # chosen precision.
     observeEvent(input$clear_btn, {
       shinyjs::reset("inputs_panel")
+      apply_tab_defaults(session, "multi", defaults())
     })
   })
 }

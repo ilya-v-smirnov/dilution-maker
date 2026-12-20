@@ -6,8 +6,10 @@
 # currently-selected substance; autofills and locks Stock concentration.
 # ==============================================================================
 
-mw_based_ui <- function(id) {
+mw_based_ui <- function(id, defaults = tab_defaults(list(), "mw"),
+    ask_precision = TRUE) {
   ns <- NS(id)
+  d <- defaults
 
   use_stock_on <- paste0("input['", ns("use_stock"), "']")
 
@@ -54,24 +56,24 @@ mw_based_ui <- function(id) {
           h4("Concentration & Volume"),
           fluidRow(
             column(9, numericInput(ns("stock_val"), "Stock concentration",
-                                   value = 1, min = 0, step = 0.1)),
+                                   value = d$stock_val, min = 0, step = 0.1)),
             column(3, selectInput(ns("stock_unit"), "\u00a0",
-                                  choices = ALL_CONC_UNITS, selected = "mg/ml"))
+                                  choices = ALL_CONC_UNITS, selected = d$stock_unit))
           ),
           fluidRow(
-            column(9, series_text_input(ns("target_val"), "Target concentration", "600")),
+            column(9, series_text_input(ns("target_val"), "Target concentration", d$target_val)),
             column(3, selectInput(ns("target_unit"), "\u00a0",
-                                  choices = ALL_CONC_UNITS, selected = "nM"))
+                                  choices = ALL_CONC_UNITS, selected = d$target_unit))
           ),
           fluidRow(
-            column(9, series_text_input(ns("final_vol"), "Final volume", "100")),
+            column(9, series_text_input(ns("final_vol"), "Final volume", d$final_vol)),
             column(3, selectInput(ns("final_vol_unit"), "\u00a0",
-                                  choices = VOLUME_UNITS, selected = "\u00b5l"))
+                                  choices = VOLUME_UNITS, selected = d$final_vol_unit))
           ),
           tags$small(class = "text-muted d-block mb-2", SERIES_HINT),
-          textInput(ns("diluent"), "Diluent", value = "PBS")
+          textInput(ns("diluent"), "Diluent", value = d$diluent)
         ),
-        volume_precision_ui(ns)
+        volume_precision_ui(ns, defaults = d, ask = ask_precision)
       ),
       column(8,
         wellPanel(
@@ -97,12 +99,16 @@ mw_based_ui <- function(id) {
   )
 }
 
-mw_based_server <- function(id, memory, mw_db, stocks_db, pipettes_db) {
+mw_based_server <- function(id, memory, mw_db, stocks_db, pipettes_db,
+                            defaults = reactive(tab_defaults(list(), "mw")),
+                            ask_precision = reactive(TRUE)) {
   moduleServer(id, function(input, output, session) {
 
     # --- Volume precision settings (shared panel) ---
     precision <- volume_precision_server(input, output, pipettes_db,
-                                       tab_title = "MW-Based Preparation")
+                                       tab_title = "MW-Based Preparation",
+                                       defaults = isolate(defaults()),
+                                       ask = ask_precision)
 
     # Update MW source radio buttons from real sheet names
     observe({
@@ -377,6 +383,7 @@ mw_based_server <- function(id, memory, mw_db, stocks_db, pipettes_db) {
                    "substance_manual", "mw_manual")) {
         shinyjs::reset(id)
       }
+      apply_tab_defaults(session, "mw", defaults())
     })
   })
 }
