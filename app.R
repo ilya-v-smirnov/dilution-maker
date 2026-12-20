@@ -18,15 +18,30 @@ init_data_files("data")
 # UI
 # ==============================================================================
 
+# Logo next to the app name in the navbar (files are served from www/)
+APP_LOGO_CSS <- "
+.app-brand { display: inline-flex; align-items: center; gap: 0.5rem; }
+.app-logo  { height: 1.9rem; width: 1.9rem; }
+"
+
 # A function, so that every page load uses the current saved settings
 ui <- function(req) {
   settings <- load_app_settings("data")
   ask <- function(tab) ask_precision_setting(settings, tab)
   tagList(
   useShinyjs(),
-  tags$head(tags$style(HTML(SERIES_TOTAL_CSS))),
+  tags$head(
+    tags$style(HTML(SERIES_TOTAL_CSS)),
+    tags$style(HTML(APP_LOGO_CSS)),
+    tags$link(rel = "icon", type = "image/svg+xml", href = "logo.svg"),
+    tags$link(rel = "icon", type = "image/png", sizes = "32x32", href = "favicon-32.png"),
+    tags$link(rel = "apple-touch-icon", href = "apple-touch-icon.png")
+  ),
   navbarPage(
-    title = "Lab Dilution Planner",
+    title = tags$span(class = "app-brand",
+                      tags$img(src = "logo.svg", alt = "", class = "app-logo"),
+                      "Lab Dilution Planner"),
+    windowTitle = "Lab Dilution Planner",
     theme = bslib::bs_theme(version = 5, bootswatch = "flatly"),
 
     # --- Tab 1: Single Dilution ---

@@ -1,3 +1,5 @@
+<img src="docs/logo.png" alt="Lab Dilution Planner logo" width="96" align="right">
+
 # Lab Dilution Planner
 
 [![tests](https://github.com/ilya-v-smirnov/dilution-maker/actions/workflows/tests.yaml/badge.svg)](https://github.com/ilya-v-smirnov/dilution-maker/actions/workflows/tests.yaml)
@@ -377,6 +379,7 @@ R/
                           history panel; ui_settings.R: Settings tab and
                           default values of the tabs)
 data/                     databases (see above)
+www/                      logo and favicons (served by Shiny)
 tests/testthat/           test suite
 setup.R, run_app.R        install packages, start the app
 run_app.bat               Windows launcher (uses tools/find_rscript.ps1)
