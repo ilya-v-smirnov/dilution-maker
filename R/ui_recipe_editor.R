@@ -5,7 +5,7 @@
 # ordered steps (components, pH adjustment, bringing to volume, actions).
 # Every change is saved to data/private/buffer_recipes.xlsx at once, except
 # the recipe details form, which has its own Save button.
-# The Buffers & Solutions tab only uses the recipes (prepares them).
+# The Buffers & Solutions tab (R/ui_buffers.R) only prepares the recipes.
 # ==============================================================================
 
 recipe_editor_ui <- function(id) {
@@ -69,12 +69,15 @@ recipe_editor_ui <- function(id) {
           column(3, selectInput(ns("h_volume_units"), "\u00a0", choices = VOLUME_UNITS,
                                 selected = "L")),
           column(3, numericInput(ns("h_factor"), "Default factor, x", value = 1, min = 0)),
-          column(3, numericInput(ns("h_max_factor"), "Max factor, x", value = NA, min = 0))
+          column(3, textInput(ns("h_factors"), "Allowed factors, x",
+                              placeholder = "1; 10 or 1-10"))
         ),
         fluidRow(
-          column(6, textInput(ns("h_solvent"), "Solvent (bring to volume with)",
+          column(5, textInput(ns("h_solvent"), "Solvent (bring to volume with)",
                               width = "100%")),
-          column(6, selectInput(ns("h_sterilization"), "Sterilization",
+          column(3, numericInput(ns("h_start_pct"), "Start with, % of volume",
+                                 value = DEFAULT_START_PCT, min = 1, max = 100, step = 5)),
+          column(4, selectInput(ns("h_sterilization"), "Sterilization",
                                 choices = STERILIZATION_CHOICES, width = "100%"))
         ),
         fluidRow(
@@ -89,8 +92,10 @@ recipe_editor_ui <- function(id) {
           uiOutput(ns("header_state"), inline = TRUE)
         ),
         tags$small(class = "text-muted d-block mt-2",
-          "Max factor: the strongest concentrate (e.g. 10 for a 10x stock) that ",
-          "can be prepared; empty = no limit.")
+          "Allowed factors: concentrates that can be prepared, as a set (1; 10) or a ",
+          "range (1-10, chosen in steps of 0.1); empty = the default factor only. ",
+          "Start with: share of the final volume taken as solvent before the pH is ",
+          "adjusted and the volume made up.")
       ),
 
       wellPanel(
@@ -150,8 +155,8 @@ recipe_editor_ui <- function(id) {
             column(4, textInput(ns("s_titrant"), "Titrant", placeholder = "e.g. NaOH"))
           ),
           tags$small(class = "text-muted d-block mb-2",
-            "A range (7.2-7.4) is a tolerance; a set (7.4; 8.0) lets you choose ",
-            "the value when preparing the buffer.")
+            "With a set (7.4; 8.0) or a range (7.2-7.4, in steps of 0.1) the value ",
+            "is chosen when the buffer is prepared.")
         ),
         conditionalPanel(condition = type_is("qs"),
           textInput(ns("s_qs_note"), "Note (optional)", width = "100%"),
@@ -185,8 +190,8 @@ header_from_form <- function(input) {
   recipe_header(chr(input$h_name), chr(input$h_group),
                 description = chr(input$h_description),
                 volume = num(input$h_volume), volume_units = input$h_volume_units %||% "ml",
-                factor = num(input$h_factor), max_factor = num(input$h_max_factor),
-                solvent = chr(input$h_solvent),
+                factor = num(input$h_factor), factors = chr(input$h_factors),
+                solvent = chr(input$h_solvent), start_pct = num(input$h_start_pct),
                 sterilization = input$h_sterilization %||% "",
                 storage = chr(input$h_storage), source = chr(input$h_source),
                 notes = chr(input$h_notes))
@@ -400,8 +405,9 @@ recipe_editor_server <- function(id, recipes_db, substances_db, liquid_stocks_db
       updateNumericInput(session, "h_volume", value = h$volume)
       updateSelectInput(session, "h_volume_units", selected = h$volume_units)
       updateNumericInput(session, "h_factor", value = h$factor)
-      updateNumericInput(session, "h_max_factor", value = h$max_factor)
+      updateTextInput(session, "h_factors", value = h$factors)
       updateTextInput(session, "h_solvent", value = h$solvent)
+      updateNumericInput(session, "h_start_pct", value = h$start_pct)
       updateSelectInput(session, "h_sterilization", selected = h$sterilization)
       updateTextInput(session, "h_storage", value = h$storage)
       updateTextInput(session, "h_source", value = h$source)

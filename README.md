@@ -148,6 +148,44 @@ tab then starts with that precision without asking.
 
 ![Volume precision dialog with separate settings for stock and diluent](docs/screenshots/precision.png)
 
+### Buffers & Solutions
+
+Prepares a ready recipe (see *Buffer recipes* below) for the bench. Choose the
+group and the recipe, then set what the recipe leaves open:
+
+- **final volume**, **concentration factor** and **pH**: discrete values of the
+  recipe are offered as a list, a range as a number with a step of 0.1;
+- **reagent for every component**: powders from the Common/Custom substances
+  (e.g. of different purity), liquid stocks, or an acceptable alternative such
+  as another hydrate, which replaces the substance mole for mole. A component
+  that is itself a recipe can be taken from Liquid stocks or prepared first;
+- **solvent** (when it is e.g. PBS): ready to use, diluted from a concentrated
+  liquid stock, or prepared from its own recipe.
+
+The app calculates the masses (corrected for purity, can be switched off) and
+volumes and writes the steps in the order of the recipe:
+
+```
+HBS-EP+, 1x, pH 7.4, 1 L
+1. Start with about 800 ml Milli-Q water
+2. Add and dissolve:
+   - 2.38 g HEPES (10 mM), free acid
+   - 8.77 g NaCl (150 mM)
+   - 1.12 g EDTA disodium dihydrate (3 mM)
+   - 5 ml Sodium azide stock, 10% w/v (0.05% w/v)
+3. Adjust pH to 7.4 with NaOH
+4. Add:
+   - 0.5 ml Tween-20 (0.05% v/v), P20
+5. Bring to 1 L with Milli-Q water
+```
+
+If a molecular weight is missing, a field to enter it appears; save the
+substance in Custom substances to keep it. **General recipe** ignores the
+databases of stocks and purities and gives the amounts of pure substances.
+*Save to Memory* adds the result to Saved Results; *Add to Liquid stocks*
+records the prepared solution (factor, pH, today's date) for use in other
+recipes.
+
 ### Buffer recipes
 
 Recipes of buffers and other multi-component solutions, kept in user-made
@@ -162,13 +200,14 @@ ordered list of steps of each recipe:
   `% v/v`, `x`, `U/ml`), whether it may be weighed, taken from a liquid stock
   or both, and whether it scales with the concentration factor (untick for
   components that stay at 1x in a 10x concentrate);
-- **Adjust pH**: a value (`7.4`), a tolerance range (`7.2-7.4`) or a set to
-  choose from when preparing (`7.4; 8.0`), with temperature and titrant;
+- **Adjust pH**: a value (`7.4`), a range (`7.2-7.4`) or a set
+  (`7.4; 8.0`) to choose from when preparing, with temperature and titrant;
 - **Bring to the final volume** with the recipe's solvent;
 - **Action / note**: free text (filter, degas, add after autoclaving, …).
 
-Recipe details hold the default volume and concentration factor, the maximum
-factor (e.g. 10 for a buffer that can be made as 10x), solvent,
+Recipe details hold the default volume and concentration factor, the allowed
+factors (one value, a set such as `1; 10` or a range such as `1-10`), solvent
+and the share of the final volume to start with (80% by default),
 sterilization, storage, source and notes. Steps are saved at once; details
 with *Save details*. New recipe files start with two examples: HBS-EP+ and
 HBS-Ca (Biacore running buffers, pH 7.4).
@@ -279,6 +318,7 @@ displayed values are rounded.
 | Diluent volume | V<sub>diluent</sub> = V<sub>final</sub> − V<sub>stock</sub> |
 | Mass → molar | C [mol/L] = C [g/L] / MW [g/mol] |
 | Molar → mass | C [g/L] = C [mol/L] × MW [g/mol] |
+| Liquid stock in a buffer | V<sub>stock</sub> = V<sub>final</sub> × C<sub>target</sub> / C<sub>stock</sub> (converted via MW when needed; 1% w/v = 10 g/L) |
 | Mass of powder | m = C × V × MW / (purity / 100); for mass targets m = C × V / (purity / 100) |
 
 **Approximation for large dilutions.** When DF > 150, the stock volume is
@@ -327,7 +367,8 @@ From the **Saved Results** tab:
   `dry_substance_preparation_20261114_175300.xlsx`) with the instruction text
   and the input parameters (MW and its source, supplier, purity, catalogue number,
   purity-corrected mass, volume precision settings); with reagent consumption
-  on, an extra *Reagent consumption* sheet (amounts in µl or mg).
+  on, an extra *Reagent consumption* sheet (amounts in µl or mg). Buffers &
+  Solutions adds a *Composition* sheet with one row per component.
 
 **Where files are saved.** By default the browser downloads the files
 (usually to *Downloads*). With **Choose folder…** (*Save exported files to*)
@@ -376,7 +417,7 @@ pipettes stay on your computer. **Back up this folder yourself.**
 | `private/available_stocks.xlsx` | Available stocks | `substance`, `date`, `conc`, `units`, `comments` |
 | `private/liquid_stocks.xlsx` | Liquid stocks | `substance`, `conc`, `units`, `solvent`, `pH`, `date`, `comments` |
 | `private/buffer_recipes.xlsx` | Groups | `group` (in display order) |
-| | Recipes | `recipe`, `group`, `description`, `volume`, `volume_units`, `factor`, `max_factor`, `solvent`, `sterilization`, `storage`, `source`, `notes` |
+| | Recipes | `recipe`, `group`, `description`, `volume`, `volume_units`, `factor`, `factors`, `solvent`, `start_pct`, `sterilization`, `storage`, `source`, `notes` |
 | | Items | `recipe`, `position`, `type` (`component`, `ph`, `qs`, `action`), `substance`, `alternatives` (separated by `;`), `conc`, `units`, `form` (`both`, `dry`, `liquid`), `scales`, `ph_targets`, `ph_temp`, `titrant`, `text` |
 | `private/pipettes.xlsx` | Pipettes | `group`, `name`, `min_volume`, `max_volume`, `increment` (µl), `enabled` |
 | | Groups | `group` (pipette groups in creation order) |
@@ -413,6 +454,7 @@ R/
 ├── mw_database.R         database files: load, save, create missing
 ├── liquid_stocks.R       Liquid stocks database (reagent stock solutions)
 ├── buffer_recipes.R      buffer recipes: groups, recipes, steps
+├── buffer_preparation.R  amounts and instructions for a buffer recipe
 ├── memory_manager.R      saved results, ordering and sorting
 ├── export_folder.R       export folder: settings, folder dialog
 ├── series_input.R        lists of targets / volumes (series of results)
@@ -435,7 +477,7 @@ technical metadata), which is used for display, memory, and export.
 
 ## Tests
 
-The `tests/testthat` suite (461 checks) covers unit conversion, formatting,
+The `tests/testthat` suite covers unit conversion, formatting,
 all calculation scenarios with hand-calculated reference values, pipette
 selection, series input, reagent consumption, saved results, database
 files, Word/Excel export, and every tab

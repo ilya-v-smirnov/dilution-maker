@@ -58,7 +58,8 @@ HISTORY_TYPE_CLASS <- c(
   single_dilution      = "bg-primary",
   multistep_dilution   = "bg-info",
   mw_based_preparation = "bg-success",
-  dry_substance        = "bg-warning text-dark"
+  dry_substance        = "bg-warning text-dark",
+  buffer               = "bg-secondary"
 )
 
 HISTORY_PANEL_CSS <- paste(

@@ -11,12 +11,16 @@
 #   component  substance (+ acceptable alternatives, e.g. hydrates), conc,
 #              units, form (dry / liquid / both), scales with the
 #              concentration factor or not, optional note (text)
-#   ph         adjust pH: targets ("7.4", range "7.2-7.4", set "7.4; 8.0"),
-#              temperature, titrant
+#   ph         adjust pH: targets, temperature, titrant
 #   qs         bring to the final volume with the recipe's solvent
 #   action     free text (filter, degas, add after autoclaving, ...)
 # A component whose substance is the name of another recipe is a nested
 # recipe (e.g. 10x PBS as a component).
+#
+# Allowed concentration factors (Recipes, `factors`) and pH targets (Items,
+# `ph_targets`) are written the same way: one value ("7.4"), a set to choose
+# from ("1; 10") or a range ("7.2-7.4", chosen in steps of 0.1); see
+# parse_value_spec().
 #
 # The functions below are pure: they take the database (or a table) and
 # return the updated one, or list(error = message). The UI saves the result.
@@ -31,6 +35,10 @@ COMPONENT_FORMS <- c("Dry or liquid stock" = "both", "Dry only" = "dry",
 STERILIZATION_CHOICES <- c("None" = "", "Filter (0.22 \u00b5m)" = "filter",
                            "Autoclave" = "autoclave")
 
+# Share of the final volume taken as solvent at the start; the rest is left
+# for liquid stocks, the pH titrant and bringing to volume
+DEFAULT_START_PCT <- 80
+
 # --- Empty tables ---------------------------------------------------------------
 
 empty_recipe_groups_df <- function() {
@@ -41,8 +49,8 @@ empty_recipes_df <- function() {
   data.frame(
     recipe = character(0), group = character(0), description = character(0),
     volume = numeric(0), volume_units = character(0),
-    factor = numeric(0), max_factor = numeric(0),
-    solvent = character(0), sterilization = character(0),
+    factor = numeric(0), factors = character(0),
+    solvent = character(0), start_pct = numeric(0), sterilization = character(0),
     storage = character(0), source = character(0), notes = character(0),
     stringsAsFactors = FALSE
   )
@@ -75,13 +83,15 @@ recipe_item <- function(type, substance = "", alternatives = "", conc = NA_real_
 
 #' One recipe header row (fields not given take their defaults)
 recipe_header <- function(recipe, group, description = "", volume = 1,
-                          volume_units = "L", factor = 1, max_factor = NA_real_,
-                          solvent = "Milli-Q water", sterilization = "",
+                          volume_units = "L", factor = 1, factors = "",
+                          solvent = "Milli-Q water", start_pct = DEFAULT_START_PCT,
+                          sterilization = "",
                           storage = "", source = "", notes = "") {
   data.frame(recipe = recipe, group = group, description = description,
              volume = as.numeric(volume), volume_units = volume_units,
-             factor = as.numeric(factor), max_factor = as.numeric(max_factor),
-             solvent = solvent, sterilization = sterilization,
+             factor = as.numeric(factor), factors = factors,
+             solvent = solvent, start_pct = as.numeric(start_pct),
+             sterilization = sterilization,
              storage = storage, source = source, notes = notes,
              stringsAsFactors = FALSE)
 }
@@ -125,11 +135,11 @@ get_builtin_buffer_recipes <- function() {
     recipes = rbind(
       recipe_header("HBS-EP+", biacore,
                     description = "Biacore running buffer: HEPES-buffered saline, EDTA, P20",
-                    volume = 1, volume_units = "L", factor = 1, max_factor = 10,
+                    volume = 1, volume_units = "L", factor = 1, factors = "1; 10",
                     notes = paste("Prepare 1x or 10x solution.", tween_note)),
       recipe_header("HBS-Ca", biacore,
                     description = "Biacore running buffer with calcium (lectins)",
-                    volume = 1, volume_units = "L", factor = 1, max_factor = 1,
+                    volume = 1, volume_units = "L", factor = 1, factors = "1",
                     notes = paste("Prepare 1x only. 0.5-5 mM CaCl2 works for most lectins.",
                                   tween_note))
     ),
@@ -156,19 +166,35 @@ sort_buffer_recipes <- function(db) {
   db
 }
 
+#' Early files had a single `max_factor` instead of the list of allowed
+#' `factors`: the default and the maximum factor become the choices.
+migrate_max_factor <- function(recipes) {
+  if ("factors" %in% names(recipes) || !"max_factor" %in% names(recipes)) return(recipes)
+  top <- suppressWarnings(as.numeric(recipes$max_factor))
+  base <- suppressWarnings(as.numeric(recipes$factor %||% rep(1, nrow(recipes))))
+  base[is.na(base)] <- 1
+  recipes$factors <- vapply(seq_along(top), function(i) {
+    if (is.na(top[i])) return("")
+    paste(vapply(unique(c(base[i], top[i])), num_plain, character(1)), collapse = "; ")
+  }, character(1))
+  recipes
+}
+
 #' Tidy a loaded database: types, defaults, unknown groups added, items of
 #' missing recipes dropped, positions renumbered 1..n per recipe.
 clean_buffer_recipes_db <- function(groups, recipes, items) {
   groups <- trimws(as.character(groups))
   groups <- unique(groups[!is.na(groups) & nzchar(groups)])
 
-  recipes <- conform_to_template(recipes, empty_recipes_df())
+  recipes <- conform_to_template(migrate_max_factor(recipes), empty_recipes_df())
   recipes <- recipes[nzchar(recipes$recipe), , drop = FALSE]
   recipes <- recipes[!duplicated(tolower(recipes$recipe)), , drop = FALSE]
   recipes$group[!nzchar(recipes$group)] <- "Ungrouped"
   recipes$volume_units <- ifelse(recipes$volume_units %in% VOLUME_UNITS,
                                  recipes$volume_units, "ml")
   recipes$factor[is.na(recipes$factor) | recipes$factor <= 0] <- 1
+  bad_pct <- is.na(recipes$start_pct) | recipes$start_pct <= 0 | recipes$start_pct > 100
+  recipes$start_pct[bad_pct] <- DEFAULT_START_PCT
   groups <- unique(c(groups, recipes$group))
 
   scales_raw <- if ("scales" %in% names(items)) items$scales else NULL
@@ -260,30 +286,65 @@ split_alternatives <- function(x) {
   parts[nzchar(parts)]
 }
 
-#' Parse pH targets: "7.4" (value), "7.2-7.4" (range, a tolerance) or
-#' "7.4; 8.0" (set: one value is chosen when the buffer is prepared).
+#' Parse allowed values: "7.4" (one value), "7.4; 8.0" (a set: one of them
+#' is chosen when the buffer is prepared) or "7.2-7.4" (a range: any value
+#' inside it, offered in steps of 0.1). A decimal comma is accepted.
+#' @param what name of the quantity, used in error messages
 #' @return list(kind = "value"/"range"/"set", values = numeric) or
 #'   list(error = message)
-parse_ph_targets <- function(x) {
+parse_value_spec <- function(x, what) {
   x <- trimws(gsub(",", ".", x %||% ""))
-  if (!nzchar(x)) return(list(error = "pH target is required."))
-  kind <- if (grepl(";", x)) "set" else if (grepl("^[0-9.]+\\s*[-\u2013]\\s*[0-9.]+$", x)) "range" else "value"
+  if (is.na(x) || !nzchar(x)) return(list(error = paste(what, "is required.")))
+  range_re <- "^([0-9.]+)\\s*[-\u2013]\\s*([0-9.]+)$"
+  kind <- if (grepl(";", x)) "set" else if (grepl(range_re, x)) "range" else "value"
   parts <- switch(kind,
     set   = strsplit(x, ";", fixed = TRUE)[[1]],
-    range = strsplit(x, "\\s*[-\u2013]\\s*")[[1]],
+    range = c(sub(range_re, "\\1", x), sub(range_re, "\\2", x)),
     value = x)
   parts <- trimws(parts)
   vals <- suppressWarnings(as.numeric(parts[nzchar(parts)]))
   if (length(vals) == 0 || anyNA(vals)) {
-    return(list(error = paste0("Cannot read pH target '", x,
-                               "'. Use 7.4, a range 7.2-7.4 or a set 7.4; 8.0.")))
+    return(list(error = paste0("Cannot read ", what, " '", x,
+                               "'. Use one value (7.4), a range (7.2-7.4) or a set (7.4; 8.0).")))
   }
-  if (any(vals < 0 | vals > 14)) return(list(error = "pH must be between 0 and 14."))
   if (kind == "range" && vals[1] >= vals[2]) {
-    return(list(error = "A pH range goes from the lower to the higher value."))
+    return(list(error = paste(what, "range goes from the lower to the higher value.")))
   }
-  if (kind == "set" && length(vals) == 1) kind <- "value"
+  if (kind == "set") {
+    vals <- unique(vals)
+    if (length(vals) == 1) kind <- "value"
+  }
   list(kind = kind, values = vals)
+}
+
+parse_ph_targets <- function(x) {
+  spec <- parse_value_spec(x, "pH target")
+  if (is.null(spec$error) && any(spec$values > 14)) {
+    return(list(error = "pH must be between 0 and 14."))
+  }
+  spec
+}
+
+#' Allowed concentration factors of a recipe header (only the default
+#' factor when the list is empty).
+recipe_factors <- function(h) {
+  if (!nzchar(trimws(h$factors %||% ""))) return(list(kind = "value", values = h$factor))
+  spec <- parse_value_spec(h$factors, "allowed factor")
+  if (is.null(spec$error) && any(spec$values <= 0)) {
+    return(list(error = "Allowed factors must be positive numbers."))
+  }
+  spec
+}
+
+#' Is a value allowed by a parsed specification?
+spec_allows <- function(spec, value) {
+  if (length(value) != 1 || is.na(value)) return(FALSE)
+  eps <- 1e-9
+  if (spec$kind == "range") {
+    value >= spec$values[1] - eps && value <= spec$values[2] + eps
+  } else {
+    any(abs(spec$values - value) < eps)
+  }
 }
 
 #' One-line description of an item, used in the editor's step list.
@@ -341,8 +402,11 @@ validate_recipe_header <- function(h) {
   if (is.na(h$volume) || h$volume <= 0) return("Default volume must be a positive number.")
   if (!h$volume_units %in% VOLUME_UNITS) return("Unknown volume unit.")
   if (is.na(h$factor) || h$factor <= 0) return("Default factor must be a positive number.")
-  if (!is.na(h$max_factor) && h$max_factor < h$factor) {
-    return("The maximum factor cannot be below the default factor.")
+  spec <- recipe_factors(h)
+  if (!is.null(spec$error)) return(spec$error)
+  if (!spec_allows(spec, h$factor)) return("The default factor is not among the allowed factors.")
+  if (is.na(h$start_pct) || h$start_pct <= 0 || h$start_pct > 100) {
+    return("The starting volume must be above 0 and at most 100% of the final volume.")
   }
   NULL
 }

@@ -15,8 +15,9 @@ test_that("built-in recipes are the two Biacore buffers", {
   expect_equal(ep$substance[ep$type == "component"],
                c("HEPES", "NaCl", "EDTA disodium dihydrate", "Sodium azide", "Tween-20"))
   expect_equal(ep$conc[ep$type == "component"], c(10, 150, 3, 0.05, 0.05))
-  expect_equal(get_recipe_header(db, "HBS-EP+")$max_factor, 10)
-  expect_equal(get_recipe_header(db, "HBS-Ca")$max_factor, 1)
+  expect_equal(get_recipe_header(db, "HBS-EP+")$factors, "1; 10")
+  expect_equal(get_recipe_header(db, "HBS-EP+")$start_pct, 80)
+  expect_equal(get_recipe_header(db, "HBS-Ca")$factors, "1")
   expect_match(tail(get_recipe_items(db, "HBS-Ca")$text, 1), "Re-filter")
   expect_length(buffer_recipe_warnings(db, "HBS-EP+"), 0)
 })
@@ -134,7 +135,8 @@ test_that("groups and recipes: add, rename, clone, delete", {
   expect_match(add_recipe(db, recipe_header("New", "Biacore buffers", volume = 0))$error,
                "volume")
   expect_match(add_recipe(db, recipe_header("New", "Biacore buffers", factor = 10,
-                                            max_factor = 5))$error, "maximum factor")
+                                            factors = "1-5"))$error, "not among")
+  expect_match(add_recipe(db, recipe_header("New", "Biacore buffers", start_pct = 0))$error, "%")
 
   db <- rename_recipe_group(db, "Biacore buffers", "SPR buffers")$db
   expect_equal(unique(db$recipes$group), "SPR buffers")
@@ -206,11 +208,13 @@ test_that("the recipe editor (Databases tab) edits recipes and saves the file", 
     # details: rename and save; file on disk follows
     session$setInputs(h_name = "FACS buffer 2% FBS", h_group = "Flow cytometry buffers",
                       h_description = "", h_volume = 500, h_volume_units = "ml",
-                      h_factor = 1, h_max_factor = NA, h_solvent = "PBS",
+                      h_factor = 1, h_factors = "1-10", h_start_pct = 70, h_solvent = "PBS",
                       h_sterilization = "filter", h_storage = "4 \u00b0C", h_source = "",
                       h_notes = "", save_header = 1)
     on_disk <- load_buffer_recipes_db(a$data_dir)
     expect_equal(get_recipe_header(on_disk, "FACS buffer 2% FBS")$solvent, "PBS")
+    expect_equal(get_recipe_header(on_disk, "FACS buffer 2% FBS")$factors, "1-10")
+    expect_equal(get_recipe_header(on_disk, "FACS buffer 2% FBS")$start_pct, 70)
     expect_equal(get_recipe_items(on_disk, "FACS buffer 2% FBS")$substance[1], "FBS")
 
     # delete the step, then the recipe (after confirmation)

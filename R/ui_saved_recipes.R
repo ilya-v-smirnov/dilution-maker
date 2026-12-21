@@ -8,7 +8,8 @@ RECIPE_SCENARIOS <- c(
   "Single Dilution"           = "single_dilution",
   "Multi-Step Dilution"       = "multistep_dilution",
   "MW-Based Preparation"      = "mw_based_preparation",
-  "Dry Substance Preparation" = "dry_substance"
+  "Dry Substance Preparation" = "dry_substance",
+  "Buffers & Solutions"       = "buffer"
 )
 
 SORT_LEVEL_LABELS <- c("Sort by", "then by", "then by")
@@ -19,7 +20,8 @@ EXPORT_FILES <- c(
   export_single_xlsx = "single_dilution_instructions",
   export_multi_xlsx  = "multistep_dilution_plan",
   export_mw_xlsx     = "mw_based_preparation",
-  export_dry_xlsx    = "dry_substance_preparation"
+  export_dry_xlsx    = "dry_substance_preparation",
+  export_buffer_xlsx = "buffers_and_solutions"
 )
 
 #' Export button pair: a download button (browser downloads) and a button
@@ -37,7 +39,8 @@ RECIPE_SHORT_LABELS <- c(
   single_dilution      = "Single",
   multistep_dilution   = "Multi-Step",
   mw_based_preparation = "MW-Based",
-  dry_substance        = "Dry Substance"
+  dry_substance        = "Dry Substance",
+  buffer               = "Buffer"
 )
 
 saved_recipes_ui <- function(id) {
@@ -116,18 +119,22 @@ saved_recipes_ui <- function(id) {
         uiOutput(ns("mw_based_recipes")),
         hr(),
         h4("Dry Substance Preparation"),
-        uiOutput(ns("dry_substance_recipes"))
+        uiOutput(ns("dry_substance_recipes")),
+        hr(),
+        h4("Buffers & Solutions"),
+        uiOutput(ns("buffer_recipes"))
       )
     ),
     fluidRow(
       column(12,
         wellPanel(
           h4("Scenario-Specific Excel Export"),
-          fluidRow(
-            column(3, export_button(ns, "export_single_xlsx", "Single Dilution (.xlsx)")),
-            column(3, export_button(ns, "export_multi_xlsx", "Multi-Step (.xlsx)")),
-            column(3, export_button(ns, "export_mw_xlsx", "MW-Based (.xlsx)")),
-            column(3, export_button(ns, "export_dry_xlsx", "Dry Substance (.xlsx)"))
+          tags$div(class = "d-flex flex-wrap gap-3",
+            export_button(ns, "export_single_xlsx", "Single Dilution (.xlsx)"),
+            export_button(ns, "export_multi_xlsx", "Multi-Step (.xlsx)"),
+            export_button(ns, "export_mw_xlsx", "MW-Based (.xlsx)"),
+            export_button(ns, "export_dry_xlsx", "Dry Substance (.xlsx)"),
+            export_button(ns, "export_buffer_xlsx", "Buffers (.xlsx)")
           )
         )
       )
@@ -235,6 +242,7 @@ saved_recipes_server <- function(id, memory, data_dir = "data") {
     output$multistep_dilution_recipes <- render_recipe_list("multistep_dilution")
     output$mw_based_recipes <- render_recipe_list("mw_based_preparation")
     output$dry_substance_recipes <- render_recipe_list("dry_substance")
+    output$buffer_recipes <- render_recipe_list("buffer")
 
     # Single delete handler: identifies the recipe by memory_id, not by
     # position, so it is unaffected by re-rendering and index shifts
@@ -375,7 +383,8 @@ saved_recipes_server <- function(id, memory, data_dir = "data") {
       export_single_xlsx = xlsx_writer("single_dilution"),
       export_multi_xlsx  = xlsx_writer("multistep_dilution"),
       export_mw_xlsx     = xlsx_writer("mw_based_preparation"),
-      export_dry_xlsx    = xlsx_writer("dry_substance")
+      export_dry_xlsx    = xlsx_writer("dry_substance"),
+      export_buffer_xlsx = xlsx_writer("buffer")
     )
     export_filename <- function(id) {
       paste0(EXPORT_FILES[[id]], "_", format(Sys.time(), "%Y%m%d_%H%M%S"),
@@ -683,6 +692,12 @@ export_scenario_excel <- function(memory, scenario, filepath, show_pipettes = TR
       base$Target <- paste(ip$target_concentration, ip$target_unit)
       base$Volume <- paste(ip$final_volume, ip$final_volume_unit)
       base$Solvent <- ip$solvent
+    } else if (scenario == "buffer") {
+      base$Factor <- ip$factor
+      base$Volume <- paste(ip$final_volume, ip$final_volume_unit)
+      base$pH <- paste(ip$ph, collapse = " / ")
+      base$Solvent <- ip$solvent
+      base$Mode <- if (identical(ip$mode, "general")) "General recipe" else "My reagents"
     }
 
     base
@@ -695,6 +710,19 @@ export_scenario_excel <- function(memory, scenario, filepath, show_pipettes = TR
   openxlsx::addWorksheet(wb, sheet_name)
   openxlsx::writeData(wb, sheet_name, df)
   openxlsx::setColWidths(wb, sheet_name, cols = seq_len(ncol(df)), widths = "auto")
+
+  # Composition of every buffer, one row per component
+  if (scenario == "buffer") {
+    comp <- do.call(rbind, lapply(recipes, function(r) {
+      cbind(Solution = r$solution_name, Factor = r$input_parameters$factor,
+            Volume = paste(r$input_parameters$final_volume,
+                           r$input_parameters$final_volume_unit),
+            r$technical_metadata$composition)
+    }))
+    openxlsx::addWorksheet(wb, "Composition")
+    openxlsx::writeData(wb, "Composition", comp)
+    openxlsx::setColWidths(wb, "Composition", cols = seq_len(ncol(comp)), widths = "auto")
+  }
 
   # Reagent consumption on its own sheet (numeric totals for further use)
   if (show_consumption) {

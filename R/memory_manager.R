@@ -10,7 +10,8 @@ init_memory <- function() {
     single_dilution = list(),
     multistep_dilution = list(),
     mw_based_preparation = list(),
-    dry_substance = list()
+    dry_substance = list(),
+    buffer = list()
   )
 }
 
@@ -95,6 +96,7 @@ scenario_display_name <- function(scenario) {
     "multistep_dilution"   = "Multi-Step Dilution",
     "mw_based_preparation" = "MW-Based Preparation",
     "dry_substance"        = "Dry Substance Preparation",
+    "buffer"               = "Buffers & Solutions",
     scenario
   )
 }

@@ -72,6 +72,8 @@ recipe_own_components <- function(r) {
       row("Solvent", clean_component_name(ip$solvent, "solvent"), "volume",
           r$normalized_parameters$final_vol_L)
     ),
+    # several stocks and powders, listed when the buffer was calculated
+    buffer = r$technical_metadata$consumption,
     NULL
   )
 }
@@ -90,7 +92,7 @@ reagent_consumption <- function(recipes) {
     if (is.null(d) || nrow(d) == 0) return(NULL)
     d$recipe <- i
     d$key <- tolower(d$component)
-    if (any(d$role == "Stock")) {
+    if (any(d$role == "Stock") && !identical(recipes[[i]]$scenario_type, "buffer")) {
       r <- recipes[[i]]
       ip <- r$input_parameters
       conc <- normalize_concentration(ip$original_stock_val %||% ip$stock_concentration,
