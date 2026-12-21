@@ -41,3 +41,12 @@ test_that("precision dialog applies the chosen mode once per session", {
     expect_true(dialog_choice_valid())
   })
 })
+
+test_that("Apply starts disabled in the dialog HTML, without the delayed shinyjs class", {
+  # shinyjs::disabled() acts after a delay and could undo the server's enabling
+  html <- as.character(volume_precision_dialog(NS("test"), "Tab", "Bench",
+                                               mode = "pipette", group = "Bench"))
+  button <- xml2::xml_find_first(xml2::read_html(html), "//*[@id='test-dlg_apply']")
+  expect_false(is.na(xml2::xml_attr(button, "disabled")))
+  expect_no_match(xml2::xml_attr(button, "class"), "shinyjs-disabled")
+})
