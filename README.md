@@ -7,8 +7,9 @@
 
 An R Shiny application that turns concentrations and volumes into
 **step-by-step bench instructions** for biological laboratories: single and
-multi-step dilutions, mass ↔ molar conversion via molecular weight, and
-solution preparation from powder, with Word and Excel export.
+multi-step dilutions, mass ↔ molar conversion via molecular weight,
+solution preparation from powder, and buffers from your own recipes, with Word
+and Excel export.
 
 The output is a ready-to-follow instruction, not just a number:
 
@@ -63,20 +64,21 @@ an antibody stock in mg/ml diluted to nM. The molecular weight comes from the
 
 Mass of powder to weigh for a target concentration and volume. Substances
 come from the **Common/Custom substances** databases or are entered manually.
-Custom substances can record a supplier, purity, catalogue number and location; the mass
-to weigh is **corrected for purity** (an empty purity counts as 100%).
+Custom substances can record a supplier, purity, catalogue number and
+location; the mass to weigh is **corrected for purity** (an empty purity
+counts as 100%).
 
-![Dry Substance calculating the mass of 99% pure NaCl for 100 ml of a 1.5 M solution](docs/screenshots/dry_substance.png)
+![Dry Substance calculating the mass of 99% pure NaCl from Custom substances for 100 ml of a 1.5 M solution](docs/screenshots/dry_substance.png)
 
 ### Series of solutions
 
-In all four calculation tabs, **Target concentration** and **Final volume**
-accept a list of values separated by commas (a dot is the decimal
-separator), e.g. `100, 30, 10, 6, 3`. Every combination target × volume
-becomes a separate result, in the order the targets were entered (at most
-100 results); *Save to Memory* saves all of them. If any combination is
-impossible (e.g. a target above the stock), nothing is calculated and the
-error names that combination.
+In Single Dilution, Multi-Step Planner, MW-Based Preparation and Dry Substance,
+**Target concentration** and **Final volume** accept a list of values
+separated by commas (a dot is the decimal separator), e.g.
+`100, 30, 10, 6, 3`. Every combination target × volume becomes a separate
+result, in the order the targets were entered (at most 100 results); *Save to
+Memory* saves all of them. If any combination is impossible (e.g. a target
+above the stock), nothing is calculated and the error names that combination.
 
 ![Three target concentrations and two final volumes produce six results with a totals row](docs/screenshots/series_of_solutions.png)
 
@@ -194,6 +196,8 @@ substance in Custom substances to keep it. **General recipe** ignores the
 databases of stocks and purities and gives the amounts of pure substances.
 *Save to Memory* adds the result to Saved Results.
 
+![Buffers & Solutions preparing 1 L of HBS-EP+ with a reagent chosen for every component and a checklist of reagents to collect](docs/screenshots/buffers.png)
+
 ### Buffer recipes
 
 Recipes of buffers and other multi-component solutions, kept in user-made
@@ -207,8 +211,9 @@ ordered list of steps of each recipe:
   alternatives (e.g. other hydrates), concentration (`M` … `µg/ml`, `% w/v`,
   `% v/v`, `x`, `U/ml`), whether it may be weighed, taken from a liquid stock
   or both, stock solutions to offer besides the powder even when they are not in
-  Liquid stocks (e.g. `10% w/v` sodium azide), and whether it scales with the concentration factor (untick for
-  components that stay at 1x in a 10x concentrate);
+  Liquid stocks (e.g. `10% w/v` sodium azide), and whether it scales with the
+  concentration factor (untick for components that stay at 1x in a 10x
+  concentrate);
 - **Adjust pH**: a value (`7.4`), a range (`7.2-7.4`) or a set
   (`7.4; 8.0`) to choose from when preparing, with temperature and titrant;
 - **Bring to the final volume** with the recipe's solvent;
@@ -223,6 +228,8 @@ with *Save details*. *Add to Liquid stocks* records the solution made by the rec
 single component can be recorded as a stock of that substance (e.g. 10% w/v
 sodium azide). New recipe files start with two examples: HBS-EP+ and
 HBS-Ca (Biacore running buffers, pH 7.4).
+
+![Recipe editor in the Databases tab with the details and steps of HBS-EP+ and the Add to Liquid stocks panel](docs/screenshots/recipe_editor.png)
 
 ### Saved Results
 
@@ -241,7 +248,7 @@ follow manual reordering and sorting. Totals are exact calculated amounts,
 without a dead-volume reserve; in a multi-step plan only step 1 uses the
 stock, and diluent is summed over all steps.
 
-![Saved Results showing the export destination, saved dextran series and total reagent consumption](docs/screenshots/saved_recipes.png)
+![Saved Results showing the export destination, saved dextran series and total reagent consumption](docs/screenshots/saved_results.png)
 
 **History panel.** The **History** tab on the right edge of the window (on
 every tab) slides out a panel over the page with all saved results, sorted
@@ -251,7 +258,7 @@ diluent, with a counter per result type and a filter. It is a quick reminder
 of what is already saved and what is still to be done. Close it with ✕,
 the History tab or Esc.
 
-![History panel listing nine saved results by time with a search field and a badge for the attached series](docs/screenshots/history.png)
+![History panel listing ten saved results by time with a search field and a badge for the attached series](docs/screenshots/history.png)
 
 ### Settings
 
@@ -436,6 +443,8 @@ pipettes stay on your computer. **Back up this folder yourself.**
 
 MW is in Da (g/mol). Stock `units` are any of the app's concentration units
 (e.g. `mg/ml`, `µM`). A stock is matched to a protein by its `substance` name.
+`location` says where a custom substance is kept; *Change Location* edits it for
+existing entries.
 
 **Liquid stocks** are reagent stock solutions made in the lab (e.g. 10% w/v
 sodium azide, 0.5 M EDTA pH 8.0), kept apart from the protein Available
