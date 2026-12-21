@@ -151,8 +151,11 @@ volume_precision_dialog <- function(ns, tab_title, groups, stock_sig = 3, diluen
                                value = diluent_sig, min = 1, max = 10, step = 1))
       )
     ),
-    footer = shinyjs::disabled(
-      actionButton(ns("dlg_apply"), "Apply", class = "btn-primary"))
+    # Disabled in the HTML itself, not with shinyjs::disabled(): that disables
+    # the button about 10 ms after it appears, which could come after the server
+    # had already enabled it (valid preselected settings) and left it stuck.
+    footer = tagAppendAttributes(
+      actionButton(ns("dlg_apply"), "Apply", class = "btn-primary"), disabled = NA)
   )
 }
 
