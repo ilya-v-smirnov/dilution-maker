@@ -146,8 +146,7 @@ server <- function(input, output, session) {
   dry_substance_server("dry_sub", memory, substances_db, defaults_of("dry"))
   dilution_series_server("dil_series", memory, pipettes_db,
                          defaults_of("series"), ask_precision("series"))
-  buffers_server("buffers", memory, buffer_recipes_db, substances_db, liquid_stocks_db,
-                 data_dir = "data")
+  buffers_server("buffers", memory, buffer_recipes_db, substances_db, liquid_stocks_db)
   settings_server("settings", app_settings, pipettes_db, data_dir = "data")
   saved_recipes_server("recipes", memory, data_dir = "data")
   history_panel_server("history", memory)

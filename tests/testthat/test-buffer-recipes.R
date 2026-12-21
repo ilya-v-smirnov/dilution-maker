@@ -259,6 +259,51 @@ test_that("the recipe editor (Databases tab) edits recipes and saves the file", 
   })
 })
 
+test_that("the recipe editor adds the solution of a recipe to Liquid stocks", {
+  a <- module_args()
+  suppressMessages(init_data_files(a$data_dir))
+  db <- builtin_db()
+  db <- add_recipe(db, recipe_header("Azide stock", "Biacore buffers", factors = "0.5-1"))$db
+  db <- set_recipe_items(db, "Azide stock", rbind(
+    recipe_item("component", "Sodium azide", conc = 10, units = "% w/v"),
+    recipe_item("ph", ph_targets = "7.0-8.0"), recipe_item("qs")))
+  rdb <- reactiveVal(db)
+  testServer(recipe_editor_server,
+             args = list(recipes_db = rdb, substances_db = a$substances_db,
+                         liquid_stocks_db = a$liquid_stocks_db, data_dir = a$data_dir), {
+    set <- function(what, value) {
+      do.call(session$setInputs, setNames(list(value), stock_id(what)))
+    }
+    stocks <- function() load_liquid_stocks_db(a$data_dir)$data
+    session$setInputs(group = "Biacore buffers", recipe = "HBS-EP+", stock_date = "21.12.2026",
+                      stock_comments = "fridge 2")
+    set("factor", "10")
+    session$setInputs(to_stocks_btn = 1)
+    s <- stocks()
+    expect_equal(s$substance, "HBS-EP+")
+    expect_equal(c(s$conc, s$pH), c(10, 7.4))
+    expect_equal(c(s$units, s$solvent, s$date, s$comments),
+                 c("x", "Milli-Q water", "21.12.2026", "fridge 2"))
+    session$setInputs(to_stocks_btn = 2)                     # the same stock again: refused
+    expect_equal(nrow(stocks()), 1)
+
+    # a single component: a stock of the substance, within the limits of the recipe
+    session$setInputs(recipe = "Azide stock")
+    set("factor", 2)
+    set("ph", 7.5)
+    session$setInputs(to_stocks_btn = 3)
+    expect_equal(nrow(stocks()), 1)
+    set("factor", 0.5)
+    session$setInputs(to_stocks_btn = 4)
+    s <- stocks()[stocks()$substance == "Sodium azide", ]
+    expect_equal(c(s$conc, s$pH), c(5, 7.5))
+    expect_equal(s$units, "% w/v")
+    set("form", "recipe")
+    session$setInputs(to_stocks_btn = 5)
+    expect_true("Azide stock" %in% stocks()$substance)
+  })
+})
+
 test_that("the Databases tab shows the recipe editor for Buffer recipes", {
   html <- as.character(mw_database_ui("db"))
   expect_match(html, "buffer_recipes", fixed = TRUE)

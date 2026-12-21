@@ -181,6 +181,22 @@ recipe_editor_ui <- function(id) {
         tags$small(class = "text-muted d-block mt-2",
           "Insert keeps the selected step selected, so components can be added ",
           "one after another before 'Bring to the final volume'.")
+      ),
+
+      wellPanel(
+        h4("Add to Liquid stocks"),
+        uiOutput(ns("stock_choices")),
+        fluidRow(
+          column(4, textInput(ns("stock_date"), "Date (optional)",
+                              value = format(Sys.Date(), "%d.%m.%Y"), width = "100%")),
+          column(8, textInput(ns("stock_comments"), "Comments (optional)",
+                              placeholder = "e.g. fridge 2, shelf B", width = "100%"))
+        ),
+        actionButton(ns("to_stocks_btn"), "Add to Liquid stocks",
+                     icon = icon("bottle-droplet"), class = "btn-success"),
+        tags$small(class = "text-muted d-block mt-2",
+          "Records the solution made by this recipe, with the saved recipe details, ",
+          "so that other recipes can use it.")
       )
     )
   )
@@ -558,6 +574,82 @@ recipe_editor_server <- function(id, recipes_db, substances_db, liquid_stocks_db
       res <- update_recipe_item(items(), s, item_from_form(input))
       if (!is.null(res$error)) return(fail(res$error))
       save_items(res$items, step = s, msg = "Step replaced.")
+    })
+
+    # ---- Add the solution to Liquid stocks -------------------------------------
+    # The pH of the solution is that of its last pH step
+    stock_ph_spec <- reactive({
+      targets <- tail(items()$ph_targets[items()$type == "ph"], 1)
+      if (length(targets) == 0) NULL else parse_ph_targets(targets)
+    })
+
+    # Inputs have ids of their own for every recipe (see id_part())
+    stock_id <- function(what) paste0("stock_", what, "_", id_part(current_recipe()))
+
+    output$stock_choices <- renderUI({
+      h <- saved_header()
+      req(h)
+      ph <- stock_ph_spec()
+      forms <- recipe_stock_forms(recipes_db(), h$recipe, h$factor)
+      kept <- function(what, spec, default) {
+        v <- suppressWarnings(as.numeric(isolate(input[[stock_id(what)]])))
+        if (is.null(spec$error) && spec_allows(spec, v)) v else default
+      }
+      factors <- recipe_factors(h)
+      tagList(
+        fluidRow(
+          column(4, spec_value_input(session$ns(stock_id("factor")), "Concentration factor", factors,
+                                     kept("factor", factors, h$factor), "x")),
+          if (!is.null(ph)) {
+            column(4, spec_value_input(session$ns(stock_id("ph")), "pH", ph,
+              kept("ph", ph, if (is.null(ph$error)) default_ph(ph) else NA)))
+          },
+          column(4, tags$p(tags$strong("Solvent:"), h$solvent))
+        ),
+        if (length(forms) > 1) {
+          s <- forms$substance
+          radioButtons(session$ns(stock_id("form")), "Record as",
+            choices = setNames(c("substance", "recipe"), c(
+              paste0("stock of ", s$substance, " (concentration in ", s$units, ")"),
+              paste0(h$recipe, " (concentration in x)"))),
+            selected = isolate(input[[stock_id("form")]]) %||% "substance")
+        })
+    })
+
+    observeEvent(input$to_stocks_btn, {
+      h <- saved_header()
+      if (is.null(h)) return(fail("Select a recipe."))
+      # A single allowed value has no input; others must stay within the recipe
+      chosen <- function(what, spec, name, suffix = "") {
+        if (!is.null(spec$error)) return(list(error = spec$error))
+        if (spec$kind == "value") return(list(value = spec$values))
+        v <- suppressWarnings(as.numeric(input[[stock_id(what)]]))
+        if (!spec_allows(spec, v)) {
+          return(list(error = paste0(name, " must be ", describe_spec(spec, suffix), ".")))
+        }
+        list(value = v)
+      }
+      f <- chosen("factor", recipe_factors(h), "Factor", "x")
+      ph <- if (is.null(stock_ph_spec())) list(value = NA_real_) else
+        chosen("ph", stock_ph_spec(), "pH")
+      err <- f$error %||% ph$error
+      if (!is.null(err)) return(fail(err))
+
+      forms <- recipe_stock_forms(recipes_db(), h$recipe, f$value)
+      s <- forms[[input[[stock_id("form")]] %||% ""]] %||% forms[[1]]
+      res <- add_liquid_stock(liquid_stocks_db()$data, s$substance, s$conc, s$units,
+                              solvent = h$solvent, pH = ph$value, date = input$stock_date,
+                              comments = input$stock_comments)
+      if (!is.null(res$error)) return(fail(res$error))
+      new_db <- list(data = res$data, sheet_name = LIQUID_STOCKS_SHEET)
+      saved <- try(save_liquid_stocks_db(new_db, data_dir), silent = TRUE)
+      if (inherits(saved, "try-error")) {
+        return(fail(paste("Could not save liquid stocks file:", attr(saved, "condition")$message)))
+      }
+      liquid_stocks_db(new_db)
+      updateTextInput(session, "stock_comments", value = "")
+      showNotification(paste0(s$substance, ", ", format_value_unit(s$conc, s$units),
+                              " added to Liquid stocks."), type = "message", duration = 3)
     })
 
     # Edit: copy the selected step into the form

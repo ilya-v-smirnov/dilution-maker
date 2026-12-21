@@ -47,14 +47,7 @@ buffers_ui <- function(id) {
         uiOutput(ns("warnings_ui")),
         verbatimTextOutput(ns("instruction_text")),
         hr(),
-        fluidRow(
-          column(4, actionButton(ns("save_btn"), "Save to Memory", class = "btn-success",
-                                 width = "100%")),
-          column(5, actionButton(ns("to_stocks_btn"), "Add to Liquid stocks",
-                                 icon = icon("bottle-droplet"), width = "100%"))
-        ),
-        tags$small(class = "text-muted d-block mt-2",
-          "Once the solution is made, add it to Liquid stocks to use it in other recipes.")
+        actionButton(ns("save_btn"), "Save to Memory", class = "btn-success")
       ),
       wellPanel(
         h4("Composition"),
@@ -68,8 +61,23 @@ buffers_ui <- function(id) {
 #' that inputs of different recipes and substances never share a value
 id_part <- function(x) paste(as.character(charToRaw(enc2utf8(x))), collapse = "")
 
-buffers_server <- function(id, memory, recipes_db, substances_db, liquid_stocks_db,
-                           data_dir = "data") {
+#' Input for a value allowed by a specification (see parse_value_spec()).
+#' One value: text; a set: list; a range: number with 0.1 steps
+spec_value_input <- function(id, label, spec, current, suffix = "") {
+  if (!is.null(spec$error)) return(tags$div(class = "alert alert-danger", spec$error))
+  if (spec$kind == "value") {
+    return(tags$p(tags$strong(paste0(label, ":")), paste0(num_plain(spec$values), suffix)))
+  }
+  if (spec$kind == "set") {
+    values <- vapply(spec$values, num_plain, character(1))
+    return(selectInput(id, label, choices = setNames(values, paste0(values, suffix)),
+                       selected = num_plain(current)))
+  }
+  numericInput(id, paste0(label, " (", describe_spec(spec, suffix), ")"),
+               value = current, min = spec$values[1], max = spec$values[2], step = 0.1)
+}
+
+buffers_server <- function(id, memory, recipes_db, substances_db, liquid_stocks_db) {
   moduleServer(id, function(input, output, session) {
     ns <- session$ns
     fail <- function(msg) showNotification(msg, type = "error", duration = 5)
@@ -119,21 +127,10 @@ buffers_server <- function(id, memory, recipes_db, substances_db, liquid_stocks_
     # ---- Choices within the limits of the recipe ----------------------------------
     recipe_id <- function(what, i = "") paste(what, id_part(header()$recipe), i, sep = "_")
 
-    # One value: text; a set: list; a range: number with 0.1 steps
     spec_input <- function(id, label, spec, default, suffix = "") {
-      if (!is.null(spec$error)) return(tags$div(class = "alert alert-danger", spec$error))
       current <- suppressWarnings(as.numeric(isolate(input[[id]])))
-      if (!spec_allows(spec, current)) current <- default
-      if (spec$kind == "value") {
-        return(tags$p(tags$strong(paste0(label, ":")), paste0(num_plain(spec$values), suffix)))
-      }
-      if (spec$kind == "set") {
-        values <- vapply(spec$values, num_plain, character(1))
-        return(selectInput(ns(id), label, choices = setNames(values, paste0(values, suffix)),
-                           selected = num_plain(current)))
-      }
-      numericInput(ns(id), paste0(label, " (", describe_spec(spec, suffix), ")"),
-                   value = current, min = spec$values[1], max = spec$values[2], step = 0.1)
+      if (is.null(spec$error) && !spec_allows(spec, current)) current <- default
+      spec_value_input(ns(id), label, spec, current, suffix)
     }
 
     output$choices_ui <- renderUI({
@@ -268,24 +265,6 @@ buffers_server <- function(id, memory, recipes_db, substances_db, liquid_stocks_
     observeEvent(input$save_btn, {
       if (!ok()) return(fail("Nothing to save: the recipe cannot be calculated."))
       save_series_to_memory(memory, list(result()))
-    })
-
-    observeEvent(input$to_stocks_btn, {
-      if (!ok()) return(fail("The recipe cannot be calculated."))
-      ip <- result()$input_parameters
-      ph <- suppressWarnings(as.numeric(tail(ip$ph, 1)))
-      res <- add_liquid_stock(liquid_stocks_db()$data, ip$recipe, ip$factor, "x",
-                              solvent = ip$solvent, pH = ph,
-                              date = format(Sys.Date(), "%d.%m.%Y"))
-      if (!is.null(res$error)) return(fail(res$error))
-      new_db <- list(data = res$data, sheet_name = LIQUID_STOCKS_SHEET)
-      saved <- try(save_liquid_stocks_db(new_db, data_dir), silent = TRUE)
-      if (inherits(saved, "try-error")) {
-        return(fail(paste("Could not save liquid stocks file:", attr(saved, "condition")$message)))
-      }
-      liquid_stocks_db(new_db)
-      showNotification(paste0(num_plain(ip$factor), "x ", ip$recipe, " added to Liquid stocks."),
-                       type = "message", duration = 3)
     })
   })
 }

@@ -192,9 +192,7 @@ Reagents to collect:
 If a molecular weight is missing, a field to enter it appears; save the
 substance in Custom substances to keep it. **General recipe** ignores the
 databases of stocks and purities and gives the amounts of pure substances.
-*Save to Memory* adds the result to Saved Results; *Add to Liquid stocks*
-records the prepared solution (factor, pH, today's date) for use in other
-recipes.
+*Save to Memory* adds the result to Saved Results.
 
 ### Buffer recipes
 
@@ -220,7 +218,10 @@ Recipe details hold the default volume and concentration factor, the allowed
 factors (one value, a set such as `1; 10` or a range such as `1-10`), solvent
 and the share of the final volume to start with (80% by default),
 sterilization, storage, source and notes. Steps are saved at once; details
-with *Save details*. New recipe files start with two examples: HBS-EP+ and
+with *Save details*. *Add to Liquid stocks* records the solution made by the recipe
+(factor, pH, date, comments), so that other recipes can use it; a recipe with a
+single component can be recorded as a stock of that substance (e.g. 10% w/v
+sodium azide). New recipe files start with two examples: HBS-EP+ and
 HBS-Ca (Biacore running buffers, pH 7.4).
 
 ### Saved Results

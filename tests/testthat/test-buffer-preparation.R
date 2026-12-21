@@ -306,14 +306,14 @@ test_that("buffers are saved, counted and exported with the other results", {
   expect_equal(text[which(text == CHECKLIST_HEADER)[1] - 1], "")
 })
 
-test_that("the Buffers & Solutions tab calculates, saves and adds to Liquid stocks", {
+test_that("the Buffers & Solutions tab calculates and saves", {
   a <- module_args()
   suppressMessages(init_data_files(a$data_dir))
   substances <- test_dbs()$substances
   sdb <- reactiveVal(substances)
   testServer(buffers_server,
              args = list(memory = a$memory, recipes_db = a$buffer_recipes_db, substances_db = sdb,
-                         liquid_stocks_db = a$liquid_stocks_db, data_dir = a$data_dir), {
+                         liquid_stocks_db = a$liquid_stocks_db), {
     session$setInputs(group = "Biacore buffers", recipe = "HBS-EP+", volume = 1,
                       volume_units = "L", mode = "reagents", use_purity = TRUE)
     expect_null(result()$errors)
@@ -325,12 +325,6 @@ test_that("the Buffers & Solutions tab calculates, saves and adds to Liquid stoc
 
     session$setInputs(save_btn = 1)
     expect_length(memory()$buffer, 1)
-
-    session$setInputs(to_stocks_btn = 1)
-    s <- load_liquid_stocks_db(data_dir)$data
-    expect_equal(s$substance, "HBS-EP+")
-    expect_equal(c(s$conc, s$pH), c(10, 7.4))
-    expect_equal(s$units, "x")
 
     # without a MW nothing is saved until it is entered
     sdb(local({ s <- substances

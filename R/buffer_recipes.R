@@ -464,6 +464,23 @@ validate_recipe_header <- function(h) {
   NULL
 }
 
+#' How a prepared recipe can be recorded in Liquid stocks: under its own name
+#' with the factor (10x PBS), and, when it has a single component, also as a
+#' stock of that substance (10% w/v sodium azide), which other recipes can
+#' then use for the substance. The substance form comes first.
+#' @return list of list(substance, conc, units), named "substance" / "recipe"
+recipe_stock_forms <- function(db, recipe, factor) {
+  out <- list(recipe = list(substance = recipe, conc = factor, units = "x"))
+  comp <- get_recipe_items(db, recipe)
+  comp <- comp[comp$type == "component", , drop = FALSE]
+  if (nrow(comp) == 1 && !comp$substance %in% db$recipes$recipe) {
+    conc <- comp$conc * if (isTRUE(comp$scales)) factor else 1
+    out <- c(list(substance = list(substance = comp$substance, conc = conc,
+                                   units = comp$units)), out)
+  }
+  out
+}
+
 #' Recipes a recipe uses as components, directly or through others.
 nested_recipes <- function(db, recipe, seen = character(0)) {
   it <- get_recipe_items(db, recipe)
