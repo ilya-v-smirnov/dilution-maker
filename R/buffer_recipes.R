@@ -10,7 +10,9 @@
 # Item types:
 #   component  substance (+ acceptable alternatives, e.g. hydrates), conc,
 #              units, form (dry / liquid / both), scales with the
-#              concentration factor or not, optional note (text)
+#              concentration factor or not, optional note (text);
+#              `solutions`: stock solutions always offered besides the powder
+#              ("10% w/v"), also when they are not in Liquid stocks
 #   ph         adjust pH: targets, temperature, titrant
 #   qs         bring to the final volume with the recipe's solvent
 #   action     free text (filter, degas, add after autoclaving, ...)
@@ -61,7 +63,7 @@ empty_recipe_items_df <- function() {
     recipe = character(0), position = numeric(0), type = character(0),
     substance = character(0), alternatives = character(0),
     conc = numeric(0), units = character(0), form = character(0),
-    scales = logical(0),
+    solutions = character(0), scales = logical(0),
     ph_targets = character(0), ph_temp = numeric(0), titrant = character(0),
     text = character(0),
     stringsAsFactors = FALSE
@@ -70,13 +72,13 @@ empty_recipe_items_df <- function() {
 
 #' One item row (fields not given are empty)
 recipe_item <- function(type, substance = "", alternatives = "", conc = NA_real_,
-                        units = "", form = "both", scales = TRUE,
+                        units = "", form = "both", solutions = "", scales = TRUE,
                         ph_targets = "", ph_temp = NA_real_, titrant = "",
                         text = "", recipe = "", position = NA_real_) {
   data.frame(recipe = recipe, position = position, type = type,
              substance = substance, alternatives = alternatives,
              conc = as.numeric(conc), units = units, form = form,
-             scales = as.logical(scales),
+             solutions = solutions, scales = as.logical(scales),
              ph_targets = ph_targets, ph_temp = as.numeric(ph_temp),
              titrant = titrant, text = text, stringsAsFactors = FALSE)
 }
@@ -113,7 +115,8 @@ get_builtin_buffer_recipes <- function() {
                   text = "free acid"),
       recipe_item("component", "NaCl", conc = 150, units = "mM"),
       third,
-      recipe_item("component", "Sodium azide", conc = 0.05, units = "% w/v"),
+      recipe_item("component", "Sodium azide", conc = 0.05, units = "% w/v",
+                  solutions = "10% w/v"),
       recipe_item("ph", ph_targets = "7.4", titrant = "NaOH"),
       recipe_item("component", "Tween-20", conc = 0.05, units = "% v/v",
                   text = "P20"),
@@ -180,6 +183,17 @@ migrate_max_factor <- function(recipes) {
   recipes
 }
 
+#' Files written before the `solutions` column: the HBS buffers offer sodium
+#' azide as a 10% solution too, as the built-in recipes do.
+migrate_azide_solution <- function(items) {
+  if ("solutions" %in% names(items)) return(items)
+  items$solutions <- rep("", nrow(items))
+  azide <- grepl("^HBS-", items$recipe) & tolower(trimws(items$substance)) == "sodium azide" &
+    !tolower(trimws(items$form)) %in% "dry"
+  items$solutions[azide %in% TRUE] <- "10% w/v"
+  items
+}
+
 #' Tidy a loaded database: types, defaults, unknown groups added, items of
 #' missing recipes dropped, positions renumbered 1..n per recipe.
 clean_buffer_recipes_db <- function(groups, recipes, items) {
@@ -197,6 +211,9 @@ clean_buffer_recipes_db <- function(groups, recipes, items) {
   recipes$start_pct[bad_pct] <- DEFAULT_START_PCT
   groups <- unique(c(groups, recipes$group))
 
+  if (all(c("recipe", "substance", "form") %in% names(items))) {
+    items <- migrate_azide_solution(items)
+  }
   scales_raw <- if ("scales" %in% names(items)) items$scales else NULL
   items <- conform_to_template(items, empty_recipe_items_df()[, setdiff(
     names(empty_recipe_items_df()), "scales")])
@@ -286,6 +303,28 @@ split_alternatives <- function(x) {
   parts[nzchar(parts)]
 }
 
+#' Stock solutions of a component: "10% w/v; 0.5 M" -> data frame of conc and
+#' units (canonical spelling), or list(error = message).
+parse_solutions <- function(x) {
+  parts <- split_alternatives(gsub(",", ".", x %||% "", fixed = TRUE))
+  re <- "^([0-9]*\\.?[0-9]+)\\s*([^0-9. ].*)$"
+  conc <- suppressWarnings(as.numeric(ifelse(grepl(re, parts), sub(re, "\\1", parts), NA)))
+  units <- canonical_solution_unit(sub(re, "\\2", parts))
+  bad <- is.na(conc) | conc <= 0 | !units %in% SOLUTION_CONC_UNITS
+  if (any(bad)) {
+    return(list(error = paste0("Cannot read stock solution '", parts[bad][1],
+                               "'. Write it like 10% w/v or 0.5 M.")))
+  }
+  unique(data.frame(conc = conc, units = units, stringsAsFactors = FALSE))
+}
+
+#' Can a stock in one unit supply a component in the other? Molar and mass
+#' concentrations are converted through the MW, others need the same kind.
+units_match_stock <- function(units, stock_units) {
+  kinds <- c(solution_conc(1, units)$kind, solution_conc(1, stock_units)$kind)
+  kinds[1] == kinds[2] || all(kinds %in% c("molar", "mass"))
+}
+
 #' Parse allowed values: "7.4" (one value), "7.4; 8.0" (a set: one of them
 #' is chosen when the buffer is prepared) or "7.2-7.4" (a range: any value
 #' inside it, offered in steps of 0.1). A decimal comma is accepted.
@@ -356,6 +395,10 @@ recipe_item_label <- function(item) {
       name <- txt(item$substance)
       if (length(alts) > 0) name <- paste0(name, " (or ", paste(alts, collapse = ", "), ")")
       form <- c(both = "", dry = ", dry", liquid = ", liquid stock")[[item$form %||% "both"]]
+      if (nzchar(txt(item$solutions))) {
+        form <- paste0(form, ", ", if (item$form == "liquid") "" else "or ",
+                       txt(item$solutions), " solution")
+      }
       extra <- c(if (!isTRUE(item$scales)) "not scaled", txt(item$text))
       extra <- extra[nzchar(extra)]
       paste0(name, " \u2014 ", format_value_unit(item$conc, item$units), form,
@@ -383,6 +426,16 @@ validate_recipe_item <- function(item) {
     if (!item$units %in% SOLUTION_CONC_UNITS) return(paste0("Unknown unit '", item$units, "'."))
     if (item$units %in% PERCENT_CONC_UNITS && item$conc > 100) {
       return("A percent concentration cannot exceed 100%.")
+    }
+    sol <- parse_solutions(item$solutions)
+    if (!is.null(sol$error)) return(sol$error)
+    if (nrow(sol) > 0 && item$form == "dry") {
+      return("A 'Dry only' component cannot have stock solutions.")
+    }
+    for (u in sol$units) {
+      if (!units_match_stock(item$units, u)) {
+        return(paste0("A stock in ", u, " cannot supply a component in ", item$units, "."))
+      }
     }
   }
   if (item$type == "ph") {

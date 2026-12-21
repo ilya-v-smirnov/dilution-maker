@@ -122,6 +122,30 @@ test_that("stocks in mass units serve molar components and the other way round",
   expect_equal(r$technical_metadata$consumption$amount[1], 0.0006501)
 })
 
+test_that("the HBS buffers offer sodium azide as powder or 10% solution", {
+  dbs <- test_dbs()
+  dbs$liquid_stocks$data <- empty_liquid_stocks_df()         # no azide stock in the lab
+  for (r in c("HBS-EP+", "HBS-Ca")) {
+    azide <- get_recipe_items(dbs$recipes, r)[4, ]
+    src <- component_sources(azide, dbs)
+    expect_equal(vapply(src, function(s) s$key, ""),
+                 c("dry||Sodium azide", "solution|Sodium azide|10% w/v"))
+    amount <- function(key, ...) {
+      res <- prepare_buffer(dbs, r, 1, "L", sources = list("4" = key),
+                            manual_mw = c(CaCl2 = 110.98), ...)
+      amounts_of(res)[["Sodium azide"]]
+    }
+    expect_equal(amount(src[[1]]$key), "500 mg")               # 0.05 g per 100 ml
+    expect_equal(amount(src[[2]]$key), "5 ml")                 # 200-fold dilution
+    expect_equal(amount("general", mode = "general"), "500 mg")
+    expect_equal(amount(src[[2]]$key, mode = "general"), "5 ml")
+  }
+  # a 10% stock in Liquid stocks takes the place of the general one
+  src <- component_sources(get_recipe_items(dbs$recipes, "HBS-Ca")[4, ], test_dbs())
+  expect_equal(vapply(src, function(s) s$type, ""), c("stock", "dry"))
+  expect_match(src[[1]]$label, "10% w/v, water")
+})
+
 test_that("an alternative hydrate or salt replaces the substance mole for mole", {
   dbs <- test_dbs()
   r <- prepare_buffer(dbs, "HBS-EP+", 1, "L", sources = list("3" = "dry|Common substances|EDTA"))

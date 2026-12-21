@@ -107,6 +107,39 @@ test_that("steps are validated and described", {
   expect_equal(split_alternatives(" a ; ;b"), c("a", "b"))
 })
 
+test_that("stock solutions of a component are parsed and checked", {
+  expect_equal(parse_solutions("10 %w/v; 0,5 M"),
+               data.frame(conc = c(10, 0.5), units = c("% w/v", "M")))
+  expect_equal(nrow(parse_solutions("")), 0)
+  expect_match(parse_solutions("strong")$error, "Cannot read")
+  expect_match(parse_solutions("10")$error, "Cannot read")
+  item <- function(...) validate_recipe_item(recipe_item("component", "X", conc = 1, ...))
+  expect_null(item(units = "mM", solutions = "10% w/v"))
+  expect_match(item(units = "x", solutions = "10% w/v"), "cannot supply")
+  expect_match(item(units = "mM", form = "dry", solutions = "1 M"), "Dry only")
+  expect_match(recipe_item_label(get_recipe_items(builtin_db(), "HBS-Ca")[4, ]),
+               "0.05% w/v, or 10% w/v solution", fixed = TRUE)
+})
+
+test_that("older files get the 10% azide solution in the HBS buffers once", {
+  d <- local_data_dir()
+  db <- builtin_db()
+  db <- add_recipe(db, recipe_header("Other", "Biacore buffers"))$db
+  db <- set_recipe_items(db, "Other", recipe_item("component", "Sodium azide", conc = 0.05,
+                                                  units = "% w/v"))
+  path <- db_file_path(d, "buffer_recipes")
+  dir.create(dirname(path), recursive = TRUE)
+  old <- db$items[, setdiff(names(db$items), "solutions")]
+  openxlsx::write.xlsx(list(Groups = data.frame(group = db$groups), Recipes = db$recipes,
+                            Items = old), path)
+  loaded <- load_buffer_recipes_db(d)
+  expect_equal(loaded, db)                       # both HBS buffers, not the other recipe
+  # removed by the user: it stays removed
+  loaded$items$solutions <- ""
+  save_buffer_recipes_db(loaded, d)
+  expect_true(all(load_buffer_recipes_db(d)$items$solutions == ""))
+})
+
 test_that("steps can be inserted, replaced, moved and deleted", {
   it <- get_recipe_items(builtin_db(), "HBS-Ca")
   n <- nrow(it)
@@ -189,11 +222,12 @@ test_that("the recipe editor (Databases tab) edits recipes and saves the file", 
 
     # add a component before the qs step
     session$setInputs(step = "1", s_type = "component", s_substance = "FBS",
-                      s_alternatives = NULL, s_conc = 2, s_units = "% v/v", s_form = "liquid",
+                      s_alternatives = NULL, s_conc = 2, s_units = "% v/v", s_form = "liquid", s_solutions = "50% v/v",
                       s_scales = FALSE, s_note = "")
     session$setInputs(insert_step = 1)
     expect_equal(get_recipe_items(rdb(), "FACS buffer")$type, c("component", "qs"))
     expect_equal(get_recipe_items(rdb(), "FACS buffer")$substance[1], "FBS")
+    expect_equal(get_recipe_items(rdb(), "FACS buffer")$solutions[1], "50% v/v")
 
     # an action at the end, then moved up above 'bring to volume'
     session$setInputs(s_type = "action", s_action = "Filter (0.22 um)", append_step = 1)

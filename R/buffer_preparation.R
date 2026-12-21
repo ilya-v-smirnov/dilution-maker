@@ -54,9 +54,12 @@ substance_mw <- function(name, substances_db, manual_mw = numeric(0)) {
 #'   (used in the instruction, when shorter), substance, mw, purity, ...)
 component_sources <- function(item, dbs, mode = "reagents") {
   main <- item$substance
+  given <- recipe_solution_sources(item)
   if (identical(mode, "general")) {
-    return(list(list(key = "general", type = "general", label = main, substance = main,
-                     purity = NA_real_)))
+    pure <- list(key = "general", type = "general", name = main, substance = main,
+                 label = if (length(given) > 0) paste0(main, ", pure substance") else main,
+                 purity = NA_real_)
+    return(c(if (item$form != "liquid" || length(given) == 0) list(pure), given))
   }
   kind <- solution_conc(1, item$units)$kind
   out <- list()
@@ -91,8 +94,10 @@ component_sources <- function(item, dbs, mode = "reagents") {
       for (i in seq_along(v$labels)) {
         s <- v$data[i, ]
         if (!s$units %in% SOLUTION_CONC_UNITS) next
-        stock_kind <- solution_conc(1, s$units)$kind
-        if (stock_kind != kind && !all(c(stock_kind, kind) %in% c("molar", "mass"))) next
+        if (!units_match_stock(item$units, s$units)) next
+        if (name == main) {      # listed here with its details
+          given <- Filter(function(g) g$conc != s$conc || g$units != s$units, given)
+        }
         add(key = paste("stock", name, v$labels[i], sep = "|"), type = "stock",
             label = paste0(name, " stock, ", v$labels[i]), substance = name,
             conc = s$conc, units = s$units, solvent = s$solvent)
@@ -118,7 +123,21 @@ component_sources <- function(item, dbs, mode = "reagents") {
           substance = name, mw = NA_real_, purity = NA_real_, cat = "")
     }
   }
-  out
+  c(out, given)
+}
+
+#' Stock solutions named by the recipe itself (item$solutions), offered even
+#' when they are not in Liquid stocks.
+recipe_solution_sources <- function(item) {
+  sol <- parse_solutions(item$solutions)
+  if (!is.null(sol$error) || item$form == "dry") return(list())
+  sol <- sol[vapply(sol$units, units_match_stock, logical(1), units = item$units), ]
+  lapply(seq_len(nrow(sol)), function(i) {
+    conc <- format_value_unit(sol$conc[i], sol$units[i])
+    list(key = paste("solution", item$substance, conc, sep = "|"), type = "stock",
+         label = paste0(item$substance, ", ", conc, " solution"), substance = item$substance,
+         conc = sol$conc[i], units = sol$units[i], solvent = "")
+  })
 }
 
 #' Factor at which a recipe is used as it is: 1x, or its default factor when

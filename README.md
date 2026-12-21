@@ -172,7 +172,7 @@ HBS-EP+, 1x, pH 7.4, 1 L
    - 2.38 g HEPES (10 mM), free acid
    - 8.77 g NaCl (150 mM)
    - 1.12 g EDTA disodium dihydrate (3 mM)
-   - 5 ml Sodium azide stock, 10% w/v (0.05% w/v)
+   - 5 ml Sodium azide, 10% w/v solution (0.05% w/v)
 3. Adjust pH to 7.4 with NaOH
 4. Add:
    - 0.5 ml Tween-20 (0.05% v/v), P20
@@ -198,7 +198,8 @@ ordered list of steps of each recipe:
   other recipes; another recipe makes a nested recipe), acceptable
   alternatives (e.g. other hydrates), concentration (`M` … `µg/ml`, `% w/v`,
   `% v/v`, `x`, `U/ml`), whether it may be weighed, taken from a liquid stock
-  or both, and whether it scales with the concentration factor (untick for
+  or both, stock solutions to offer besides the powder even when they are not in
+  Liquid stocks (e.g. `10% w/v` sodium azide), and whether it scales with the concentration factor (untick for
   components that stay at 1x in a 10x concentrate);
 - **Adjust pH**: a value (`7.4`), a range (`7.2-7.4`) or a set
   (`7.4; 8.0`) to choose from when preparing, with temperature and titrant;
@@ -418,7 +419,7 @@ pipettes stay on your computer. **Back up this folder yourself.**
 | `private/liquid_stocks.xlsx` | Liquid stocks | `substance`, `conc`, `units`, `solvent`, `pH`, `date`, `comments` |
 | `private/buffer_recipes.xlsx` | Groups | `group` (in display order) |
 | | Recipes | `recipe`, `group`, `description`, `volume`, `volume_units`, `factor`, `factors`, `solvent`, `start_pct`, `sterilization`, `storage`, `source`, `notes` |
-| | Items | `recipe`, `position`, `type` (`component`, `ph`, `qs`, `action`), `substance`, `alternatives` (separated by `;`), `conc`, `units`, `form` (`both`, `dry`, `liquid`), `scales`, `ph_targets`, `ph_temp`, `titrant`, `text` |
+| | Items | `recipe`, `position`, `type` (`component`, `ph`, `qs`, `action`), `substance`, `alternatives` (separated by `;`), `conc`, `units`, `form` (`both`, `dry`, `liquid`), `solutions` (separated by `;`), `scales`, `ph_targets`, `ph_temp`, `titrant`, `text` |
 | `private/pipettes.xlsx` | Pipettes | `group`, `name`, `min_volume`, `max_volume`, `increment` (µl), `enabled` |
 | | Groups | `group` (pipette groups in creation order) |
 

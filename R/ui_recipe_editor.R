@@ -137,14 +137,17 @@ recipe_editor_ui <- function(id) {
             column(5, radioButtons(ns("s_form"), "Use", choices = COMPONENT_FORMS))
           ),
           fluidRow(
-            column(6, checkboxInput(ns("s_scales"), "Scales with the concentration factor",
-                                    value = TRUE)),
-            column(6, textInput(ns("s_note"), label = NULL,
-                                placeholder = "Note (optional), e.g. free acid"))
+            column(6, textInput(ns("s_solutions"), "Stock solutions (optional)",
+                                placeholder = "e.g. 10% w/v", width = "100%")),
+            column(6, textInput(ns("s_note"), "Note (optional)",
+                                placeholder = "e.g. free acid", width = "100%"))
           ),
+          checkboxInput(ns("s_scales"), "Scales with the concentration factor", value = TRUE),
           tags$small(class = "text-muted d-block mb-2",
             "Substance names come from Dry substances, Liquid stocks and other ",
             "recipes (a recipe as a component is a nested recipe). ",
+            "Stock solutions are offered besides the powder even when they are not ",
+            "in Liquid stocks; separate several with ';'. ",
             "Untick 'Scales' for components that stay at 1x in a concentrate.")
         ),
         conditionalPanel(condition = type_is("ph"),
@@ -216,6 +219,7 @@ item_from_form <- function(input) {
                                                  collapse = "; "),
                             conc = num(input$s_conc), units = input$s_units %||% "",
                             form = input$s_form %||% "both",
+                            solutions = chr(input$s_solutions),
                             scales = isTRUE(input$s_scales), text = chr(input$s_note)),
     ph = recipe_item("ph", ph_targets = chr(input$s_ph_targets),
                      ph_temp = num(input$s_ph_temp), titrant = chr(input$s_titrant)),
@@ -567,6 +571,7 @@ recipe_editor_server <- function(id, recipes_db, substances_db, liquid_stocks_db
         updateNumericInput(session, "s_conc", value = it$conc)
         updateSelectInput(session, "s_units", selected = it$units)
         updateRadioButtons(session, "s_form", selected = it$form)
+        updateTextInput(session, "s_solutions", value = it$solutions)
         updateCheckboxInput(session, "s_scales", value = isTRUE(it$scales))
         updateTextInput(session, "s_note", value = it$text)
       } else if (it$type == "ph") {
