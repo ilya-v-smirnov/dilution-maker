@@ -278,7 +278,10 @@ is opened.
 
 Molecular weights, available stocks, liquid stocks, buffer recipes and
 pipettes are edited inside the app (**Databases** tab) and saved to Excel files (see
-[Databases](#databases)).
+[Databases](#databases)). To change an existing entry, select it under *Edit or
+Remove Entry* and press **Edit Entry**: a dialog opens with all its fields. If
+a renamed substance is still used under its old name in buffer recipes (or a
+renamed protein in Available stocks), the app says where to rename it too.
 
 ![Pipette database showing the working group, volume ranges, increments and enabled pipettes](docs/screenshots/databases.png)
 
@@ -443,8 +446,7 @@ pipettes stay on your computer. **Back up this folder yourself.**
 
 MW is in Da (g/mol). Stock `units` are any of the app's concentration units
 (e.g. `mg/ml`, `µM`). A stock is matched to a protein by its `substance` name.
-`location` says where a custom substance is kept; *Change Location* edits it for
-existing entries.
+`location` says where a custom substance is kept.
 
 **Liquid stocks** are reagent stock solutions made in the lab (e.g. 10% w/v
 sodium azide, 0.5 M EDTA pH 8.0), kept apart from the protein Available

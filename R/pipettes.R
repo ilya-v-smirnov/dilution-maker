@@ -149,6 +149,37 @@ pipette_label <- function(name, min_volume, max_volume, increment) {
          " \u00b5l, step ", num_plain(increment), " \u00b5l)")
 }
 
+# --- Adding and editing --------------------------------------------------------
+
+#' Add a pipette to a group, or edit one (it stays in its group and keeps its
+#' enabled state).
+#' @param df pipettes of all groups
+#' @param replace row number of the pipette to overwrite; NULL adds a new one
+#' @return list(data = table, label = pipette name) or list(error = message)
+add_pipette <- function(df, group, name, min_volume, max_volume, increment, replace = NULL) {
+  bad <- function(x) length(x) != 1 || is.na(x) || x <= 0
+  name <- trimws(name %||% "")
+  if (is.null(group)) return(list(error = "Create a pipette group first."))
+  if (!nzchar(name)) return(list(error = "Pipette name is required."))
+  if (bad(min_volume) || bad(max_volume) || bad(increment)) {
+    return(list(error = "Min volume, max volume and increment must be positive numbers."))
+  }
+  if (max_volume <= min_volume) {
+    return(list(error = "Max volume must be greater than min volume."))
+  }
+  if (increment > max_volume) return(list(error = "Increment cannot exceed the max volume."))
+  others <- if (is.null(replace)) df else df[-replace, , drop = FALSE]
+  if (any(others$group == group & tolower(others$name) == tolower(name))) {
+    return(list(error = paste0("Pipette '", name, "' already exists in '", group,
+                               "'. Edit or remove it.")))
+  }
+  row <- data.frame(group = group, name = name, min_volume = min_volume,
+                    max_volume = max_volume, increment = increment,
+                    enabled = if (is.null(replace)) TRUE else df$enabled[replace],
+                    stringsAsFactors = FALSE)
+  list(data = put_db_row(df, row, replace), label = name)
+}
+
 # --- Selection ---------------------------------------------------------------
 
 #' Select a pipette for a volume (µl) among the given (enabled) pipettes

@@ -493,6 +493,17 @@ nested_recipes <- function(db, recipe, seen = character(0)) {
   unique(out)
 }
 
+#' Recipes with a component that names a substance, as the main substance or
+#' as an alternative (case-insensitive).
+recipes_using_substance <- function(db, substance) {
+  it <- db$items[db$items$type == "component", , drop = FALSE]
+  name <- tolower(trimws(substance))
+  uses <- vapply(seq_len(nrow(it)), function(i) {
+    name %in% tolower(c(trimws(it$substance[i]), split_alternatives(it$alternatives[i])))
+  }, logical(1))
+  unique(it$recipe[uses])
+}
+
 #' Warnings about a recipe that do not prevent saving it.
 buffer_recipe_warnings <- function(db, recipe) {
   it <- get_recipe_items(db, recipe)

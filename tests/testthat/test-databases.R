@@ -101,3 +101,33 @@ test_that("stocks edited by hand in Excel load with canonical units", {
   expect_true(all(s$units[1:3] %in% ALL_CONC_UNITS))
   expect_equal(s$conc, c(5, 2, NA, 1))                    # non-numeric -> NA, no crash
 })
+
+test_that("MW entries are added and edited with the same checks", {
+  df <- get_builtin_substances()[["Common substances"]]
+  add <- function(..., d = df) add_mw_entry(d, "Common substances", ...)
+  expect_match(add(" ", 10)$error, "name is required")
+  expect_match(add("X", NA)$error, "MW")
+  expect_match(add("X", NULL)$error, "MW")
+  expect_match(add("nacl", 58)$error, "already exists")
+  i <- match("NaCl", df$substance)
+  res <- add("nacl", 58, replace = i)                      # own name: not a duplicate
+  expect_equal(nrow(res$data), nrow(df))
+  expect_equal(res$data$MW[res$data$substance == "nacl"], 58)
+  expect_match(add("KCl", 58, replace = i)$error, "already exists")
+
+  custom <- add_mw_entry(empty_custom_substances_df(), "Custom substances", "X", 10,
+                         supplier = "Merck", purity = 97)
+  expect_equal(custom$label, "X Merck 97%")
+  expect_match(add_mw_entry(custom$data, "Custom substances", "X", 10, purity = 150)$error,
+               "Purity")
+})
+
+test_that("recipes that name a substance are found, alternatives included", {
+  db <- load_buffer_recipes_db(local_data_dir())
+  used <- recipes_using_substance(db, "sodium azide")
+  expect_true(length(used) > 0)
+  expect_equal(recipes_using_substance(db, "unobtainium"), character(0))
+  i <- which(db$items$type == "component")[1]
+  db$items$alternatives[i] <- "Salt A; Salt B"
+  expect_equal(recipes_using_substance(db, "salt b"), db$items$recipe[i])
+})

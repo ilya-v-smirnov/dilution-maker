@@ -146,10 +146,11 @@ validate_liquid_stock <- function(substance, conc, units, pH = NA_real_) {
   NULL
 }
 
-#' Add a stock to the table.
-#' @return list(data = updated table) or list(error = message)
+#' Add a stock to the table, or edit one.
+#' @param replace row number of the stock to overwrite; NULL adds a new one
+#' @return list(data = updated table, label = stock label) or list(error = message)
 add_liquid_stock <- function(df, substance, conc, units, solvent = "",
-                             pH = NA_real_, date = "", comments = "") {
+                             pH = NA_real_, date = "", comments = "", replace = NULL) {
   if (is.null(pH) || length(pH) == 0) pH <- NA_real_
   err <- validate_liquid_stock(substance, conc, units, pH)
   if (!is.null(err)) return(list(error = err))
@@ -158,20 +159,25 @@ add_liquid_stock <- function(df, substance, conc, units, solvent = "",
                     pH = as.numeric(pH), date = trimws(date %||% ""),
                     comments = trimws(comments %||% ""), stringsAsFactors = FALSE)
   label <- liquid_stock_labels(row)
-  if (label %in% get_liquid_stock_variants(list(data = df), row$substance)$labels) {
+  others <- if (is.null(replace)) df else df[-replace, , drop = FALSE]
+  if (label %in% get_liquid_stock_variants(list(data = others), row$substance)$labels) {
     return(list(error = paste0("'", row$substance, " ", label,
-                               "' already exists. Remove it first.")))
+                               "' already exists. Edit or remove it.")))
   }
-  list(data = sort_liquid_stocks(rbind(df, row)))
+  list(data = sort_liquid_stocks(put_db_row(df, row, replace)), label = label)
+}
+
+#' Row number of a stock (by substance and label), NA when not found.
+find_liquid_stock <- function(df, substance, label) {
+  which(tolower(df$substance) == tolower(substance) & liquid_stock_labels(df) == label)[1]
 }
 
 #' Remove a stock (by substance and label) from the table.
 #' @return the table without that stock (unchanged when not found)
 remove_liquid_stock <- function(df, substance, label) {
-  idx <- which(tolower(df$substance) == tolower(substance) &
-               liquid_stock_labels(df) == label)
-  if (length(idx) == 0) return(df)
-  out <- df[-idx[1], , drop = FALSE]
+  idx <- find_liquid_stock(df, substance, label)
+  if (is.na(idx)) return(df)
+  out <- df[-idx, , drop = FALSE]
   rownames(out) <- NULL
   out
 }

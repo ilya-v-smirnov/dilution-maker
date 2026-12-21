@@ -41,6 +41,20 @@ test_that("entries are validated and duplicates rejected", {
   expect_length(get_liquid_stock_variants(list(data = two), "EDTA")$labels, 2)
 })
 
+test_that("editing replaces one stock and allows keeping its label", {
+  df <- liquid_df()
+  i <- find_liquid_stock(df, "edta", "0.5 M, water, pH 8, 12.10.2025")
+  same <- add_liquid_stock(df, "EDTA", 0.5, "M", solvent = "water", pH = 8,
+                           date = "12.10.2025", replace = i)
+  expect_equal(same$data, df)
+  moved <- add_liquid_stock(df, "Tris", 1, "M", solvent = "water", pH = 7.5, replace = i)$data
+  expect_equal(moved$substance, c("Sodium azide", "Tris"))
+  # the label of another stock is still a duplicate
+  expect_match(add_liquid_stock(df, "Sodium azide", 10, "% w/v", solvent = "water",
+                                comments = "fridge 2", replace = i)$error, "already exists")
+  expect_true(is.na(find_liquid_stock(df, "EDTA", "nope")))
+})
+
 test_that("lookup and removal work by substance and label", {
   db <- list(data = liquid_df())
   expect_equal(get_liquid_stock_substances(db), c("EDTA", "Sodium azide"))

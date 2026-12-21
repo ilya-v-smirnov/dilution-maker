@@ -320,6 +320,45 @@ validate_purity <- function(purity) {
   NULL
 }
 
+# --- Adding and editing entries ------------------------------------------------
+
+#' Append a row to a table, or overwrite row number `replace` with it.
+put_db_row <- function(df, row, replace = NULL) {
+  if (is.null(replace)) return(rbind(df, row))
+  df[replace, names(row)] <- row
+  df
+}
+
+#' Add an entry to an MW sheet, or edit one. Supplier, purity, cat# and
+#' location are used only by sheets that have these columns (Custom substances).
+#' @param sheet sheet name, used in the messages
+#' @param replace row number of the entry to overwrite; NULL adds a new one
+#' @return list(data = sorted table, label = display label) or
+#'   list(error = message)
+add_mw_entry <- function(df, sheet, substance, mw, supplier = "", purity = NA_real_,
+                         cat = "", location = "", replace = NULL) {
+  txt <- function(x) trimws(x %||% "")
+  num <- function(x) if (length(x) == 1) as.numeric(x) else NA_real_
+  if (!nzchar(txt(substance))) return(list(error = "Substance name is required."))
+  if (is.na(num(mw)) || mw <= 0) return(list(error = "MW must be a positive number."))
+  row <- data.frame(substance = txt(substance), MW = num(mw), supplier = txt(supplier),
+                    purity = num(purity), cat = txt(cat), location = txt(location),
+                    stringsAsFactors = FALSE)
+  row <- row[, intersect(names(row), names(df)), drop = FALSE]
+  if ("purity" %in% names(row)) {
+    err <- validate_purity(row$purity)
+    if (!is.null(err)) return(list(error = err))
+  }
+  # substance + supplier + purity identify a custom substance
+  label <- sheet_labels(row)
+  others <- if (is.null(replace)) df else df[-replace, , drop = FALSE]
+  if (tolower(label) %in% tolower(sheet_labels(others))) {
+    return(list(error = paste0("'", label, "' already exists in ", sheet,
+                               ". Edit or remove the existing entry.")))
+  }
+  list(data = sort_mw_sheet(put_db_row(df, row, replace)), label = label)
+}
+
 # ==============================================================================
 # Available Stocks database
 # ==============================================================================
@@ -377,11 +416,17 @@ load_stocks_db <- function(data_dir = "data") {
   list(data = df, sheet_name = "Available stocks")
 }
 
+#' Order by substance, then date.
+sort_stocks <- function(df) {
+  if (nrow(df) == 0) return(df)
+  df <- df[order(tolower(df$substance), df$date), , drop = FALSE]
+  rownames(df) <- NULL
+  df
+}
+
 #' Save the stocks database back to xlsx (sorted by substance, then date).
 save_stocks_db <- function(stocks_db, data_dir = "data") {
-  df <- stocks_db$data
-  if (is.null(df)) df <- empty_stocks_df()
-  if (nrow(df) > 0) df <- df[order(tolower(df$substance), df$date), , drop = FALSE]
+  df <- sort_stocks(stocks_db$data %||% empty_stocks_df())
   write_db_sheet(df, db_file_path(data_dir, "stocks"), "Available stocks")
 }
 
@@ -424,6 +469,33 @@ get_stock_by_variant <- function(stocks_db, substance, variant_label) {
   idx <- which(v$labels == variant_label)
   if (length(idx) == 0) return(NULL)
   v$data[idx[1], , drop = FALSE]
+}
+
+#' Add a stock to the table, or edit one.
+#' @param replace row number of the stock to overwrite; NULL adds a new one
+#' @return list(data = sorted table, label = variant label) or
+#'   list(error = message)
+add_stock <- function(df, substance, date, conc, units, comments = "", replace = NULL) {
+  row <- data.frame(substance = trimws(substance %||% ""), date = trimws(date %||% ""),
+                    conc = if (length(conc) == 1) as.numeric(conc) else NA_real_,
+                    units = units %||% "", comments = trimws(comments %||% ""),
+                    stringsAsFactors = FALSE)
+  if (!nzchar(row$substance)) return(list(error = "Substance name is required."))
+  if (!nzchar(row$date)) return(list(error = "Date is required for a stock entry."))
+  if (is.na(row$conc) || row$conc <= 0) {
+    return(list(error = "Concentration must be a positive number."))
+  }
+  if (!row$units %in% ALL_CONC_UNITS) {
+    return(list(error = paste0("Unit '", row$units, "' is not recognised. Choose another unit.")))
+  }
+  others <- if (is.null(replace)) df else df[-replace, , drop = FALSE]
+  if (any(tolower(others$substance) == tolower(row$substance) &
+          others$date == row$date & others$comments == row$comments)) {
+    return(list(error = paste("A stock with this substance, date and comments already exists.",
+                              "Edit or remove the existing entry.")))
+  }
+  list(data = sort_stocks(put_db_row(df, row, replace)),
+       label = stock_variant_label(row$date, row$comments))
 }
 
 #' Build the substance-with-stock-suffix label used in instructions.
