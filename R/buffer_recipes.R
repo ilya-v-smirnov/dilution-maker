@@ -1,0 +1,525 @@
+# ==============================================================================
+# buffer_recipes.R
+# Buffer recipes database for the Buffers & Solutions tab.
+#
+# File: data/private/buffer_recipes.xlsx, three sheets:
+#   Groups   group                      (user-made groups, in display order)
+#   Recipes  one row per recipe         (name, group, defaults, notes)
+#   Items    the ordered steps of every recipe: components and actions
+#
+# Item types:
+#   component  substance (+ acceptable alternatives, e.g. hydrates), conc,
+#              units, form (dry / liquid / both), scales with the
+#              concentration factor or not, optional note (text)
+#   ph         adjust pH: targets ("7.4", range "7.2-7.4", set "7.4; 8.0"),
+#              temperature, titrant
+#   qs         bring to the final volume with the recipe's solvent
+#   action     free text (filter, degas, add after autoclaving, ...)
+# A component whose substance is the name of another recipe is a nested
+# recipe (e.g. 10x PBS as a component).
+#
+# The functions below are pure: they take the database (or a table) and
+# return the updated one, or list(error = message). The UI saves the result.
+# ==============================================================================
+
+BUFFER_RECIPES_SHEETS <- c(groups = "Groups", recipes = "Recipes", items = "Items")
+
+RECIPE_ITEM_TYPES <- c("Component" = "component", "Adjust pH" = "ph",
+                       "Bring to volume" = "qs", "Action / note" = "action")
+COMPONENT_FORMS <- c("Dry or liquid stock" = "both", "Dry only" = "dry",
+                     "Liquid stock only" = "liquid")
+STERILIZATION_CHOICES <- c("None" = "", "Filter (0.22 \u00b5m)" = "filter",
+                           "Autoclave" = "autoclave")
+
+# --- Empty tables ---------------------------------------------------------------
+
+empty_recipe_groups_df <- function() {
+  data.frame(group = character(0), stringsAsFactors = FALSE)
+}
+
+empty_recipes_df <- function() {
+  data.frame(
+    recipe = character(0), group = character(0), description = character(0),
+    volume = numeric(0), volume_units = character(0),
+    factor = numeric(0), max_factor = numeric(0),
+    solvent = character(0), sterilization = character(0),
+    storage = character(0), source = character(0), notes = character(0),
+    stringsAsFactors = FALSE
+  )
+}
+
+empty_recipe_items_df <- function() {
+  data.frame(
+    recipe = character(0), position = numeric(0), type = character(0),
+    substance = character(0), alternatives = character(0),
+    conc = numeric(0), units = character(0), form = character(0),
+    scales = logical(0),
+    ph_targets = character(0), ph_temp = numeric(0), titrant = character(0),
+    text = character(0),
+    stringsAsFactors = FALSE
+  )
+}
+
+#' One item row (fields not given are empty)
+recipe_item <- function(type, substance = "", alternatives = "", conc = NA_real_,
+                        units = "", form = "both", scales = TRUE,
+                        ph_targets = "", ph_temp = NA_real_, titrant = "",
+                        text = "", recipe = "", position = NA_real_) {
+  data.frame(recipe = recipe, position = position, type = type,
+             substance = substance, alternatives = alternatives,
+             conc = as.numeric(conc), units = units, form = form,
+             scales = as.logical(scales),
+             ph_targets = ph_targets, ph_temp = as.numeric(ph_temp),
+             titrant = titrant, text = text, stringsAsFactors = FALSE)
+}
+
+#' One recipe header row (fields not given take their defaults)
+recipe_header <- function(recipe, group, description = "", volume = 1,
+                          volume_units = "L", factor = 1, max_factor = NA_real_,
+                          solvent = "Milli-Q water", sterilization = "",
+                          storage = "", source = "", notes = "") {
+  data.frame(recipe = recipe, group = group, description = description,
+             volume = as.numeric(volume), volume_units = volume_units,
+             factor = as.numeric(factor), max_factor = as.numeric(max_factor),
+             solvent = solvent, sterilization = sterilization,
+             storage = storage, source = source, notes = notes,
+             stringsAsFactors = FALSE)
+}
+
+empty_buffer_recipes_db <- function() {
+  list(groups = character(0), recipes = empty_recipes_df(),
+       items = empty_recipe_items_df())
+}
+
+# --- Built-in recipes (written to the file when it is first created) ------------
+
+#' Biacore running buffers: HBS-EP(+) and HBS-Ca, pH 7.4
+get_builtin_buffer_recipes <- function() {
+  biacore <- "Biacore buffers"
+  tween_note <- "HBS-EP: 0.005% Tween-20 / HBS-EP+: 0.05% Tween-20."
+  hbs_items <- function(third) {
+    rbind(
+      recipe_item("component", "HEPES", conc = 10, units = "mM",
+                  text = "free acid"),
+      recipe_item("component", "NaCl", conc = 150, units = "mM"),
+      third,
+      recipe_item("component", "Sodium azide", conc = 0.05, units = "% w/v"),
+      recipe_item("ph", ph_targets = "7.4", titrant = "NaOH"),
+      recipe_item("component", "Tween-20", conc = 0.05, units = "% v/v",
+                  text = "P20"),
+      recipe_item("qs")
+    )
+  }
+  ep <- hbs_items(recipe_item("component", "EDTA disodium dihydrate",
+                                         alternatives = "EDTA", conc = 3, units = "mM"))
+  ca <- hbs_items(recipe_item("component", "CaCl2", conc = 2, units = "mM"))
+  ca <- rbind(ca, recipe_item("action",
+    text = "Re-filter (0.22 \u00b5m) before use: micro-crystals of CaCO3 form on storage."))
+  ep$recipe <- "HBS-EP+"
+  ca$recipe <- "HBS-Ca"
+  ep$position <- seq_len(nrow(ep))
+  ca$position <- seq_len(nrow(ca))
+
+  list(
+    groups = biacore,
+    recipes = rbind(
+      recipe_header("HBS-EP+", biacore,
+                    description = "Biacore running buffer: HEPES-buffered saline, EDTA, P20",
+                    volume = 1, volume_units = "L", factor = 1, max_factor = 10,
+                    notes = paste("Prepare 1x or 10x solution.", tween_note)),
+      recipe_header("HBS-Ca", biacore,
+                    description = "Biacore running buffer with calcium (lectins)",
+                    volume = 1, volume_units = "L", factor = 1, max_factor = 1,
+                    notes = paste("Prepare 1x only. 0.5-5 mM CaCl2 works for most lectins.",
+                                  tween_note))
+    ),
+    items = rbind(ep, ca)
+  )
+}
+
+# --- Load / save ----------------------------------------------------------------
+
+#' Order recipes by group (in group order), then name; items by recipe, position.
+sort_buffer_recipes <- function(db) {
+  r <- db$recipes
+  if (nrow(r) > 0) {
+    r <- r[order(match(r$group, db$groups), tolower(r$recipe)), , drop = FALSE]
+    rownames(r) <- NULL
+  }
+  it <- db$items
+  if (nrow(it) > 0) {
+    it <- it[order(match(it$recipe, r$recipe), it$position), , drop = FALSE]
+    rownames(it) <- NULL
+  }
+  db$recipes <- r
+  db$items <- it
+  db
+}
+
+#' Tidy a loaded database: types, defaults, unknown groups added, items of
+#' missing recipes dropped, positions renumbered 1..n per recipe.
+clean_buffer_recipes_db <- function(groups, recipes, items) {
+  groups <- trimws(as.character(groups))
+  groups <- unique(groups[!is.na(groups) & nzchar(groups)])
+
+  recipes <- conform_to_template(recipes, empty_recipes_df())
+  recipes <- recipes[nzchar(recipes$recipe), , drop = FALSE]
+  recipes <- recipes[!duplicated(tolower(recipes$recipe)), , drop = FALSE]
+  recipes$group[!nzchar(recipes$group)] <- "Ungrouped"
+  recipes$volume_units <- ifelse(recipes$volume_units %in% VOLUME_UNITS,
+                                 recipes$volume_units, "ml")
+  recipes$factor[is.na(recipes$factor) | recipes$factor <= 0] <- 1
+  groups <- unique(c(groups, recipes$group))
+
+  scales_raw <- if ("scales" %in% names(items)) items$scales else NULL
+  items <- conform_to_template(items, empty_recipe_items_df()[, setdiff(
+    names(empty_recipe_items_df()), "scales")])
+  scales <- if (is.null(scales_raw)) rep(TRUE, nrow(items))
+            else toupper(trimws(as.character(scales_raw))) %in% c("TRUE", "T", "YES", "1", "") |
+                 is.na(scales_raw)
+  items$scales <- scales
+  items <- items[, names(empty_recipe_items_df()), drop = FALSE]
+  items$type <- tolower(items$type)
+  items <- items[items$recipe %in% recipes$recipe & items$type %in% RECIPE_ITEM_TYPES, ,
+                 drop = FALSE]
+  items$units <- canonical_solution_unit(items$units)
+  items$form[!items$form %in% COMPONENT_FORMS] <- "both"
+  items <- items[order(match(items$recipe, recipes$recipe), items$position), , drop = FALSE]
+  items$position <- stats::ave(seq_len(nrow(items)), items$recipe, FUN = seq_along)
+
+  sort_buffer_recipes(list(groups = groups, recipes = recipes, items = items))
+}
+
+#' Load the buffer recipes database. A missing file gives the built-in
+#' recipes; an unreadable one an empty database.
+load_buffer_recipes_db <- function(data_dir = "data") {
+  path <- db_file_path(data_dir, "buffer_recipes")
+  if (!file.exists(path) || !requireNamespace("readxl", quietly = TRUE)) {
+    b <- get_builtin_buffer_recipes()
+    return(clean_buffer_recipes_db(b$groups, b$recipes, b$items))
+  }
+  tryCatch({
+    sheets <- readxl::excel_sheets(path)
+    read <- function(key, empty) {
+      sn <- BUFFER_RECIPES_SHEETS[[key]]
+      if (!sn %in% sheets) return(empty)
+      as.data.frame(readxl::read_excel(path, sheet = sn), stringsAsFactors = FALSE)
+    }
+    g <- read("groups", empty_recipe_groups_df())
+    clean_buffer_recipes_db(g$group %||% character(0),
+                            read("recipes", empty_recipes_df()),
+                            read("items", empty_recipe_items_df()))
+  }, error = function(e) {
+    message("Could not read buffer recipes file ", path, ": ", e$message)
+    empty_buffer_recipes_db()
+  })
+}
+
+#' Save the buffer recipes database (three sheets).
+save_buffer_recipes_db <- function(db, data_dir = "data") {
+  if (!requireNamespace("openxlsx", quietly = TRUE)) {
+    stop("Package 'openxlsx' is required to save buffer recipes.")
+  }
+  path <- db_file_path(data_dir, "buffer_recipes")
+  if (!dir.exists(dirname(path))) dir.create(dirname(path), recursive = TRUE)
+  db <- sort_buffer_recipes(db)
+  sheets <- list(data.frame(group = db$groups, stringsAsFactors = FALSE),
+                 db$recipes, db$items)
+  names(sheets) <- unname(BUFFER_RECIPES_SHEETS)
+  openxlsx::write.xlsx(sheets, path, overwrite = TRUE)
+}
+
+# --- Lookup ---------------------------------------------------------------------
+
+#' Recipe names of a group (alphabetical); all recipes when group is NULL.
+recipe_names <- function(db, group = NULL) {
+  r <- db$recipes
+  if (!is.null(group)) r <- r[r$group == group, , drop = FALSE]
+  r$recipe[order(tolower(r$recipe))]
+}
+
+#' Header row of a recipe (NULL when absent).
+get_recipe_header <- function(db, recipe) {
+  idx <- match(recipe, db$recipes$recipe)
+  if (is.na(idx)) return(NULL)
+  db$recipes[idx, , drop = FALSE]
+}
+
+#' Items of a recipe, in order.
+get_recipe_items <- function(db, recipe) {
+  it <- db$items[db$items$recipe == recipe, , drop = FALSE]
+  it <- it[order(it$position), , drop = FALSE]
+  rownames(it) <- NULL
+  it
+}
+
+#' Alternatives of a component as a character vector ("a; b" -> c("a", "b")).
+split_alternatives <- function(x) {
+  if (is.null(x) || length(x) == 0 || is.na(x) || !nzchar(x)) return(character(0))
+  parts <- trimws(strsplit(x, ";", fixed = TRUE)[[1]])
+  parts[nzchar(parts)]
+}
+
+#' Parse pH targets: "7.4" (value), "7.2-7.4" (range, a tolerance) or
+#' "7.4; 8.0" (set: one value is chosen when the buffer is prepared).
+#' @return list(kind = "value"/"range"/"set", values = numeric) or
+#'   list(error = message)
+parse_ph_targets <- function(x) {
+  x <- trimws(gsub(",", ".", x %||% ""))
+  if (!nzchar(x)) return(list(error = "pH target is required."))
+  kind <- if (grepl(";", x)) "set" else if (grepl("^[0-9.]+\\s*[-\u2013]\\s*[0-9.]+$", x)) "range" else "value"
+  parts <- switch(kind,
+    set   = strsplit(x, ";", fixed = TRUE)[[1]],
+    range = strsplit(x, "\\s*[-\u2013]\\s*")[[1]],
+    value = x)
+  parts <- trimws(parts)
+  vals <- suppressWarnings(as.numeric(parts[nzchar(parts)]))
+  if (length(vals) == 0 || anyNA(vals)) {
+    return(list(error = paste0("Cannot read pH target '", x,
+                               "'. Use 7.4, a range 7.2-7.4 or a set 7.4; 8.0.")))
+  }
+  if (any(vals < 0 | vals > 14)) return(list(error = "pH must be between 0 and 14."))
+  if (kind == "range" && vals[1] >= vals[2]) {
+    return(list(error = "A pH range goes from the lower to the higher value."))
+  }
+  if (kind == "set" && length(vals) == 1) kind <- "value"
+  list(kind = kind, values = vals)
+}
+
+#' One-line description of an item, used in the editor's step list.
+recipe_item_label <- function(item) {
+  txt <- function(x) if (is.null(x) || is.na(x)) "" else trimws(as.character(x))
+  switch(item$type,
+    component = {
+      alts <- split_alternatives(item$alternatives)
+      name <- txt(item$substance)
+      if (length(alts) > 0) name <- paste0(name, " (or ", paste(alts, collapse = ", "), ")")
+      form <- c(both = "", dry = ", dry", liquid = ", liquid stock")[[item$form %||% "both"]]
+      extra <- c(if (!isTRUE(item$scales)) "not scaled", txt(item$text))
+      extra <- extra[nzchar(extra)]
+      paste0(name, " \u2014 ", format_value_unit(item$conc, item$units), form,
+             if (length(extra) > 0) paste0(" [", paste(extra, collapse = "; "), "]") else "")
+    },
+    ph = {
+      temp <- if (!is.na(item$ph_temp)) paste0(" at ", num_plain(item$ph_temp), " \u00b0C") else ""
+      titr <- if (nzchar(txt(item$titrant))) paste0(" with ", txt(item$titrant)) else ""
+      paste0("Adjust pH to ", txt(item$ph_targets), temp, titr)
+    },
+    qs = paste0("Bring to the final volume",
+                if (nzchar(txt(item$text))) paste0(" (", txt(item$text), ")") else ""),
+    action = txt(item$text),
+    txt(item$text))
+}
+
+# --- Validation -------------------------------------------------------------------
+
+#' Check one item. @return error message or NULL
+validate_recipe_item <- function(item) {
+  if (!item$type %in% RECIPE_ITEM_TYPES) return("Unknown step type.")
+  if (item$type == "component") {
+    if (!nzchar(trimws(item$substance %||% ""))) return("Substance is required.")
+    if (is.na(item$conc) || item$conc <= 0) return("Concentration must be a positive number.")
+    if (!item$units %in% SOLUTION_CONC_UNITS) return(paste0("Unknown unit '", item$units, "'."))
+    if (item$units %in% PERCENT_CONC_UNITS && item$conc > 100) {
+      return("A percent concentration cannot exceed 100%.")
+    }
+  }
+  if (item$type == "ph") {
+    p <- parse_ph_targets(item$ph_targets)
+    if (!is.null(p$error)) return(p$error)
+  }
+  if (item$type == "action" && !nzchar(trimws(item$text %||% ""))) {
+    return("Describe the action.")
+  }
+  NULL
+}
+
+#' Check a recipe header. @return error message or NULL
+validate_recipe_header <- function(h) {
+  if (!nzchar(trimws(h$recipe %||% ""))) return("Recipe name is required.")
+  if (!nzchar(trimws(h$group %||% ""))) return("Choose a group.")
+  if (is.na(h$volume) || h$volume <= 0) return("Default volume must be a positive number.")
+  if (!h$volume_units %in% VOLUME_UNITS) return("Unknown volume unit.")
+  if (is.na(h$factor) || h$factor <= 0) return("Default factor must be a positive number.")
+  if (!is.na(h$max_factor) && h$max_factor < h$factor) {
+    return("The maximum factor cannot be below the default factor.")
+  }
+  NULL
+}
+
+#' Recipes a recipe uses as components, directly or through others.
+nested_recipes <- function(db, recipe, seen = character(0)) {
+  it <- get_recipe_items(db, recipe)
+  subs <- it$substance[it$type == "component"]
+  direct <- intersect(subs, db$recipes$recipe)
+  out <- character(0)
+  for (r in setdiff(direct, seen)) {
+    out <- c(out, r, nested_recipes(db, r, c(seen, out, r)))
+  }
+  unique(out)
+}
+
+#' Warnings about a recipe that do not prevent saving it.
+buffer_recipe_warnings <- function(db, recipe) {
+  it <- get_recipe_items(db, recipe)
+  w <- character(0)
+  if (!any(it$type == "component")) w <- c(w, "The recipe has no components.")
+  if (!any(it$type == "qs")) {
+    w <- c(w, "No 'Bring to the final volume' step: the instructions will not say when to make up the volume.")
+  }
+  if (sum(it$type == "qs") > 1) w <- c(w, "More than one 'Bring to the final volume' step.")
+  if (recipe %in% nested_recipes(db, recipe)) {
+    w <- c(w, "The recipe uses itself as a component (directly or through another recipe).")
+  }
+  w
+}
+
+# --- Groups -------------------------------------------------------------------------
+
+add_recipe_group <- function(db, name) {
+  name <- trimws(name %||% "")
+  if (!nzchar(name)) return(list(error = "Group name is required."))
+  if (tolower(name) %in% tolower(db$groups)) {
+    return(list(error = paste0("Group '", name, "' already exists.")))
+  }
+  db$groups <- c(db$groups, name)
+  list(db = db)
+}
+
+rename_recipe_group <- function(db, old, new) {
+  new <- trimws(new %||% "")
+  if (!old %in% db$groups) return(list(error = "Group not found."))
+  if (!nzchar(new)) return(list(error = "New group name is required."))
+  if (tolower(new) %in% tolower(setdiff(db$groups, old))) {
+    return(list(error = paste0("Group '", new, "' already exists.")))
+  }
+  db$groups[db$groups == old] <- new
+  db$recipes$group[db$recipes$group == old] <- new
+  list(db = sort_buffer_recipes(db))
+}
+
+#' Delete a group together with its recipes.
+delete_recipe_group <- function(db, group) {
+  gone <- db$recipes$recipe[db$recipes$group == group]
+  db$groups <- setdiff(db$groups, group)
+  db$recipes <- db$recipes[db$recipes$group != group, , drop = FALSE]
+  db$items <- db$items[!db$items$recipe %in% gone, , drop = FALSE]
+  list(db = db)
+}
+
+# --- Recipes ------------------------------------------------------------------------
+
+recipe_name_taken <- function(db, name, except = NULL) {
+  tolower(trimws(name)) %in% tolower(setdiff(db$recipes$recipe, except))
+}
+
+#' Add a new recipe (header only, no steps).
+add_recipe <- function(db, header) {
+  header$recipe <- trimws(header$recipe)
+  err <- validate_recipe_header(header)
+  if (is.null(err) && recipe_name_taken(db, header$recipe)) {
+    err <- paste0("Recipe '", header$recipe, "' already exists.")
+  }
+  if (is.null(err) && !header$group %in% db$groups) err <- "Group not found."
+  if (!is.null(err)) return(list(error = err))
+  db$recipes <- rbind(db$recipes, header[, names(empty_recipes_df())])
+  list(db = sort_buffer_recipes(db))
+}
+
+#' Replace a recipe's header; renaming also renames its items and the
+#' components of other recipes that use it.
+update_recipe_header <- function(db, old_name, header) {
+  header$recipe <- trimws(header$recipe)
+  idx <- match(old_name, db$recipes$recipe)
+  if (is.na(idx)) return(list(error = "Recipe not found."))
+  err <- validate_recipe_header(header)
+  if (is.null(err) && recipe_name_taken(db, header$recipe, except = old_name)) {
+    err <- paste0("Recipe '", header$recipe, "' already exists.")
+  }
+  if (is.null(err) && !header$group %in% db$groups) err <- "Group not found."
+  if (!is.null(err)) return(list(error = err))
+  db$recipes[idx, ] <- header[, names(empty_recipes_df())]
+  if (!identical(old_name, header$recipe)) {
+    db$items$recipe[db$items$recipe == old_name] <- header$recipe
+    uses <- db$items$type == "component" & db$items$substance == old_name
+    db$items$substance[uses] <- header$recipe
+  }
+  list(db = sort_buffer_recipes(db))
+}
+
+#' Copy a recipe with all its steps under a new name (and group).
+clone_recipe <- function(db, recipe, new_name, group = NULL) {
+  h <- get_recipe_header(db, recipe)
+  if (is.null(h)) return(list(error = "Recipe not found."))
+  h$recipe <- trimws(new_name %||% "")
+  if (!is.null(group)) h$group <- group
+  res <- add_recipe(db, h)
+  if (!is.null(res$error)) return(res)
+  it <- get_recipe_items(db, recipe)
+  it$recipe <- rep(h$recipe, nrow(it))
+  res$db$items <- rbind(res$db$items, it)
+  list(db = sort_buffer_recipes(res$db))
+}
+
+delete_recipe <- function(db, recipe) {
+  db$recipes <- db$recipes[db$recipes$recipe != recipe, , drop = FALSE]
+  db$items <- db$items[db$items$recipe != recipe, , drop = FALSE]
+  list(db = db)
+}
+
+# --- Steps of one recipe ------------------------------------------------------------
+
+#' Replace the steps of a recipe (positions renumbered in the given order).
+set_recipe_items <- function(db, recipe, items) {
+  items$recipe <- rep(recipe, nrow(items))
+  items$position <- seq_len(nrow(items))
+  db$items <- rbind(db$items[db$items$recipe != recipe, , drop = FALSE],
+                    items[, names(empty_recipe_items_df()), drop = FALSE])
+  sort_buffer_recipes(db)
+}
+
+#' Insert a step after position `after` (at the end when NULL/NA).
+insert_recipe_item <- function(items, item, after = NULL) {
+  err <- validate_recipe_item(item)
+  if (!is.null(err)) return(list(error = err))
+  item <- item[, names(empty_recipe_items_df()), drop = FALSE]
+  n <- nrow(items)
+  at <- if (is.null(after) || length(after) == 0 || is.na(after)) n else min(max(after, 0), n)
+  out <- rbind(items[seq_len(at), , drop = FALSE], item,
+               items[seq_len(n - at) + at, , drop = FALSE])
+  out$position <- seq_len(nrow(out))
+  rownames(out) <- NULL
+  list(items = out)
+}
+
+#' Replace step i.
+update_recipe_item <- function(items, i, item) {
+  if (i < 1 || i > nrow(items)) return(list(error = "Select a step."))
+  err <- validate_recipe_item(item)
+  if (!is.null(err)) return(list(error = err))
+  item <- item[, names(empty_recipe_items_df()), drop = FALSE]
+  item$recipe <- items$recipe[i]
+  item$position <- i
+  items[i, ] <- item
+  list(items = items)
+}
+
+#' Move step i up (-1) or down (+1); out-of-range moves change nothing.
+move_recipe_item <- function(items, i, direction) {
+  j <- i + direction
+  if (i < 1 || i > nrow(items) || j < 1 || j > nrow(items)) return(items)
+  ord <- seq_len(nrow(items))
+  ord[c(i, j)] <- c(j, i)
+  out <- items[ord, , drop = FALSE]
+  out$position <- seq_len(nrow(out))
+  rownames(out) <- NULL
+  out
+}
+
+delete_recipe_item <- function(items, i) {
+  if (i < 1 || i > nrow(items)) return(items)
+  out <- items[-i, , drop = FALSE]
+  out$position <- seq_len(nrow(out))
+  rownames(out) <- NULL
+  out
+}

@@ -5,14 +5,14 @@ test_that("files live in the agreed layout", {
   expect_equal(unname(DB_FILES[c("common_substances", "common_proteins")]),
                c("common_substances.xlsx", "common_proteins.xlsx"))
   private <- DB_FILES[c("custom_substances", "custom_proteins", "stocks", "liquid_stocks",
-                         "pipettes")]
+                         "buffer_recipes", "pipettes")]
   expect_true(all(startsWith(private, paste0(PRIVATE_DATA_DIR, "/"))))
 })
 
 test_that("init_data_files creates every missing file", {
   d <- local_data_dir()
   created <- suppressMessages(init_data_files(d))
-  expect_length(created, 7)
+  expect_length(created, 8)
   expect_true(all(file.exists(file.path(d, DB_FILES))))
 
   # common databases from the built-in sets, private ones empty

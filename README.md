@@ -148,6 +148,31 @@ tab then starts with that precision without asking.
 
 ![Volume precision dialog with separate settings for stock and diluent](docs/screenshots/precision.png)
 
+### Buffer recipes
+
+Recipes of buffers and other multi-component solutions, kept in user-made
+groups (e.g. *Biacore buffers*, *Flow cytometry buffers*). They are written
+and edited in the **Databases** tab (section *Buffer recipes*): create,
+rename or delete groups; create, clone or delete recipes; and build the
+ordered list of steps of each recipe:
+
+- **Component**: substance (names come from Dry substances, Liquid stocks and
+  other recipes; another recipe makes a nested recipe), acceptable
+  alternatives (e.g. other hydrates), concentration (`M` … `µg/ml`, `% w/v`,
+  `% v/v`, `x`, `U/ml`), whether it may be weighed, taken from a liquid stock
+  or both, and whether it scales with the concentration factor (untick for
+  components that stay at 1x in a 10x concentrate);
+- **Adjust pH**: a value (`7.4`), a tolerance range (`7.2-7.4`) or a set to
+  choose from when preparing (`7.4; 8.0`), with temperature and titrant;
+- **Bring to the final volume** with the recipe's solvent;
+- **Action / note**: free text (filter, degas, add after autoclaving, …).
+
+Recipe details hold the default volume and concentration factor, the maximum
+factor (e.g. 10 for a buffer that can be made as 10x), solvent,
+sterilization, storage, source and notes. Steps are saved at once; details
+with *Save details*. New recipe files start with two examples: HBS-EP+ and
+HBS-Ca (Biacore running buffers, pH 7.4).
+
 ### Saved Results
 
 Every calculation can be saved to the session memory. Saved results are
@@ -193,8 +218,8 @@ is opened.
 
 ### Databases
 
-Molecular weights, available stocks, liquid stocks and pipettes are edited
-inside the app (**Databases** tab) and saved to Excel files (see
+Molecular weights, available stocks, liquid stocks, buffer recipes and
+pipettes are edited inside the app (**Databases** tab) and saved to Excel files (see
 [Databases](#databases)).
 
 ![Pipette database showing the working group, volume ranges, increments and enabled pipettes](docs/screenshots/databases.png)
@@ -328,12 +353,14 @@ data/
     ├── custom_proteins.xlsx
     ├── available_stocks.xlsx
     ├── liquid_stocks.xlsx
+    ├── buffer_recipes.xlsx
     ├── pipettes.xlsx
     └── settings.json              export folder, Settings tab (when saved)
 ```
 
 Missing files are created when the app starts: Common databases from the
-built-in lists, Custom databases, Available stocks and Liquid stocks empty, Pipettes with a
+built-in lists, Custom databases, Available stocks and Liquid stocks empty,
+Buffer recipes with two examples, Pipettes with a
 standard Gilson PIPETMAN set (P2–P1000). Existing files are never
 overwritten.
 
@@ -348,6 +375,9 @@ pipettes stay on your computer. **Back up this folder yourself.**
 | `private/custom_proteins.xlsx` | Custom proteins | `substance`, `MW` |
 | `private/available_stocks.xlsx` | Available stocks | `substance`, `date`, `conc`, `units`, `comments` |
 | `private/liquid_stocks.xlsx` | Liquid stocks | `substance`, `conc`, `units`, `solvent`, `pH`, `date`, `comments` |
+| `private/buffer_recipes.xlsx` | Groups | `group` (in display order) |
+| | Recipes | `recipe`, `group`, `description`, `volume`, `volume_units`, `factor`, `max_factor`, `solvent`, `sterilization`, `storage`, `source`, `notes` |
+| | Items | `recipe`, `position`, `type` (`component`, `ph`, `qs`, `action`), `substance`, `alternatives` (separated by `;`), `conc`, `units`, `form` (`both`, `dry`, `liquid`), `scales`, `ph_targets`, `ph_temp`, `titrant`, `text` |
 | `private/pipettes.xlsx` | Pipettes | `group`, `name`, `min_volume`, `max_volume`, `increment` (µl), `enabled` |
 | | Groups | `group` (pipette groups in creation order) |
 
@@ -382,6 +412,7 @@ R/
 ├── validation.R          input checks and warnings
 ├── mw_database.R         database files: load, save, create missing
 ├── liquid_stocks.R       Liquid stocks database (reagent stock solutions)
+├── buffer_recipes.R      buffer recipes: groups, recipes, steps
 ├── memory_manager.R      saved results, ordering and sorting
 ├── export_folder.R       export folder: settings, folder dialog
 ├── series_input.R        lists of targets / volumes (series of results)

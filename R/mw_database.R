@@ -7,6 +7,7 @@
 #   private/custom_proteins.xlsx     Custom proteins    -> MW-Based tab
 #   private/available_stocks.xlsx    Available stocks   -> all dilution tabs
 #   private/liquid_stocks.xlsx       Liquid stocks      -> Buffers & Solutions
+#   private/buffer_recipes.xlsx      Buffer recipes     -> Buffers & Solutions
 #   private/pipettes.xlsx            Pipettes           -> volume precision
 # Common databases ship with the app; everything in private/ is the user's own
 # data and is excluded from git. Missing files are created at start-up
@@ -27,6 +28,7 @@ DB_FILES <- c(
   custom_proteins   = file.path(PRIVATE_DATA_DIR, "custom_proteins.xlsx"),
   stocks            = file.path(PRIVATE_DATA_DIR, "available_stocks.xlsx"),
   liquid_stocks     = file.path(PRIVATE_DATA_DIR, "liquid_stocks.xlsx"),
+  buffer_recipes    = file.path(PRIVATE_DATA_DIR, "buffer_recipes.xlsx"),
   pipettes          = file.path(PRIVATE_DATA_DIR, "pipettes.xlsx")
 )
 
@@ -435,7 +437,7 @@ augment_name_with_stock <- function(base_name, stock_row) {
 
 #' Create any missing database file: Common databases and pipettes from the
 #' built-in content, Custom databases and stocks (available and liquid)
-#' empty (headers only).
+#' empty (headers only), buffer recipes with the built-in examples.
 #' Existing files are never modified.
 #' @return character vector of created file paths (invisibly)
 init_data_files <- function(data_dir = "data") {
@@ -457,6 +459,10 @@ init_data_files <- function(data_dir = "data") {
   if (missing("liquid_stocks")) {
     save_liquid_stocks_db(list(data = empty_liquid_stocks_df()), data_dir)
     created <- c(created, db_file_path(data_dir, "liquid_stocks"))
+  }
+  if (missing("buffer_recipes")) {
+    save_buffer_recipes_db(load_buffer_recipes_db(data_dir), data_dir)   # built-in recipes
+    created <- c(created, db_file_path(data_dir, "buffer_recipes"))
   }
   if (missing("pipettes")) {
     builtin <- get_builtin_pipettes()

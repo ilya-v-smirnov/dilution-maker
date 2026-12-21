@@ -103,6 +103,7 @@ test_that("Databases tab adds and removes custom substances and saves the file",
   testServer(mw_database_server,
              args = list(proteins_db = a$proteins_db, substances_db = a$substances_db,
                          stocks_db = a$stocks_db, liquid_stocks_db = a$liquid_stocks_db,
+                         buffer_recipes_db = a$buffer_recipes_db,
                          pipettes_db = a$pipettes_db, data_dir = a$data_dir), {
     session$setInputs(db_selector = "subst_custom", new_substance = "EDTA Na2", new_mw = 372.24,
                       new_supplier = "Merck", new_purity = 97, new_cat = "E5134", add_btn = 1)
@@ -128,6 +129,7 @@ test_that("Databases tab adds stocks and pipettes", {
   testServer(mw_database_server,
              args = list(proteins_db = a$proteins_db, substances_db = a$substances_db,
                          stocks_db = a$stocks_db, liquid_stocks_db = a$liquid_stocks_db,
+                         buffer_recipes_db = a$buffer_recipes_db,
                          pipettes_db = a$pipettes_db, data_dir = a$data_dir), {
     session$setInputs(db_selector = "stocks", new_substance = "IgG", new_date = "01.01.2026",
                       new_conc = 2, new_units = "mg/ml", new_comments = "", add_btn = 1)
@@ -150,6 +152,7 @@ test_that("Databases tab adds and removes liquid stocks and saves the file", {
   testServer(mw_database_server,
              args = list(proteins_db = a$proteins_db, substances_db = a$substances_db,
                          stocks_db = a$stocks_db, liquid_stocks_db = a$liquid_stocks_db,
+                         buffer_recipes_db = a$buffer_recipes_db,
                          pipettes_db = a$pipettes_db, data_dir = a$data_dir), {
     session$setInputs(db_selector = "liquid_stocks", new_substance = "Sodium azide",
                       new_liq_conc = 10, new_liq_units = "% w/v", new_liq_solvent = "water",

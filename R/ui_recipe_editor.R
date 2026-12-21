@@ -1,0 +1,577 @@
+# ==============================================================================
+# ui_recipe_editor.R
+# Buffer recipes editor, shown in the Databases tab (section "Buffer
+# recipes"): recipe groups, the recipes of a group, recipe details and the
+# ordered steps (components, pH adjustment, bringing to volume, actions).
+# Every change is saved to data/private/buffer_recipes.xlsx at once, except
+# the recipe details form, which has its own Save button.
+# The Buffers & Solutions tab only uses the recipes (prepares them).
+# ==============================================================================
+
+recipe_editor_ui <- function(id) {
+  ns <- NS(id)
+  type_is <- function(t) paste0("input['", ns("s_type"), "'] == '", t, "'")
+
+  tagList(
+    # ----- Groups and recipes ------------------------------------------------
+    fluidRow(
+      column(5,
+        wellPanel(
+          h4("Recipe group"),
+          selectInput(ns("group"), label = NULL, choices = character(0), width = "100%"),
+          fluidRow(class = "g-2",
+            column(8, textInput(ns("group_name"), label = NULL, placeholder = "Group name")),
+            column(4, actionButton(ns("create_group"), "Create", width = "100%"))
+          ),
+          fluidRow(class = "g-2",
+            column(6, actionButton(ns("rename_group"), "Rename",
+                                   class = "btn-sm btn-outline-primary", width = "100%")),
+            column(6, actionButton(ns("delete_group"), "Delete group",
+                                   class = "btn-sm btn-outline-danger", width = "100%"))
+          ),
+          tags$small(class = "text-muted d-block mt-2",
+            "Rename gives the selected group the name typed above.")
+        )
+      ),
+      column(7,
+        wellPanel(
+          h4("Recipes"),
+          selectInput(ns("recipe"), label = NULL, choices = character(0),
+                      selectize = FALSE, size = 5, width = "100%"),
+          textInput(ns("recipe_name"), label = NULL,
+                    placeholder = "Name of a new recipe or copy"),
+          fluidRow(class = "g-2",
+            column(4, actionButton(ns("new_recipe"), "New", class = "btn-success", width = "100%")),
+            column(4, actionButton(ns("clone_recipe"), "Clone", width = "100%")),
+            column(4, actionButton(ns("delete_recipe"), "Delete", class = "btn-danger",
+                                   width = "100%"))
+          ),
+          tags$small(class = "text-muted d-block mt-2",
+            "New and Clone use the name typed above. To move a recipe to another ",
+            "group, change its group in the details and save.")
+        )
+      )
+    ),
+
+    # ----- Details and steps of the selected recipe ----------------------------
+    uiOutput(ns("no_recipe")),
+    tags$div(id = ns("recipe_panel"),
+      wellPanel(
+        h4("Recipe details"),
+        fluidRow(
+          column(6, textInput(ns("h_name"), "Name", width = "100%")),
+          column(6, selectInput(ns("h_group"), "Group", choices = character(0),
+                                width = "100%"))
+        ),
+        textInput(ns("h_description"), "Description", width = "100%"),
+        fluidRow(
+          column(3, numericInput(ns("h_volume"), "Default volume", value = 1, min = 0)),
+          column(3, selectInput(ns("h_volume_units"), "\u00a0", choices = VOLUME_UNITS,
+                                selected = "L")),
+          column(3, numericInput(ns("h_factor"), "Default factor, x", value = 1, min = 0)),
+          column(3, numericInput(ns("h_max_factor"), "Max factor, x", value = NA, min = 0))
+        ),
+        fluidRow(
+          column(6, textInput(ns("h_solvent"), "Solvent (bring to volume with)",
+                              width = "100%")),
+          column(6, selectInput(ns("h_sterilization"), "Sterilization",
+                                choices = STERILIZATION_CHOICES, width = "100%"))
+        ),
+        fluidRow(
+          column(6, textInput(ns("h_storage"), "Storage", placeholder = "e.g. 4 \u00b0C, 1 month",
+                              width = "100%")),
+          column(6, textInput(ns("h_source"), "Source", placeholder = "protocol, paper, kit",
+                              width = "100%"))
+        ),
+        textAreaInput(ns("h_notes"), "Notes", rows = 2, width = "100%"),
+        tags$div(class = "d-flex align-items-center gap-3",
+          actionButton(ns("save_header"), "Save details", class = "btn-success"),
+          uiOutput(ns("header_state"), inline = TRUE)
+        ),
+        tags$small(class = "text-muted d-block mt-2",
+          "Max factor: the strongest concentrate (e.g. 10 for a 10x stock) that ",
+          "can be prepared; empty = no limit.")
+      ),
+
+      wellPanel(
+        h4("Steps"),
+        uiOutput(ns("recipe_warnings")),
+        selectInput(ns("step"), label = NULL, choices = character(0),
+                    selectize = FALSE, size = 10, width = "100%"),
+        fluidRow(class = "g-2",
+          column(3, actionButton(ns("step_up"), "Up", icon = icon("arrow-up"), width = "100%")),
+          column(3, actionButton(ns("step_down"), "Down", icon = icon("arrow-down"),
+                                 width = "100%")),
+          column(3, actionButton(ns("step_edit"), "Edit", icon = icon("pen"), width = "100%")),
+          column(3, actionButton(ns("step_delete"), "Delete", icon = icon("trash"),
+                                 class = "btn-outline-danger", width = "100%"))
+        ),
+        tags$small(class = "text-muted d-block mt-2",
+          "Edit copies the selected step into the form below."),
+        hr(),
+        h5("Add or change a step"),
+        radioButtons(ns("s_type"), label = NULL, choices = RECIPE_ITEM_TYPES,
+                     inline = TRUE),
+
+        conditionalPanel(condition = type_is("component"),
+          fluidRow(
+            column(6, selectizeInput(ns("s_substance"), "Substance", choices = character(0),
+                                     options = list(create = TRUE,
+                                                    placeholder = "Type or choose"),
+                                     width = "100%")),
+            column(6, selectizeInput(ns("s_alternatives"), "Alternatives (optional)",
+                                     choices = character(0), multiple = TRUE,
+                                     options = list(create = TRUE,
+                                                    placeholder = "e.g. other hydrates"),
+                                     width = "100%"))
+          ),
+          fluidRow(
+            column(4, numericInput(ns("s_conc"), "Concentration", value = NA, min = 0)),
+            column(3, selectInput(ns("s_units"), "\u00a0", choices = SOLUTION_CONC_UNITS,
+                                  selected = "mM")),
+            column(5, radioButtons(ns("s_form"), "Use", choices = COMPONENT_FORMS))
+          ),
+          fluidRow(
+            column(6, checkboxInput(ns("s_scales"), "Scales with the concentration factor",
+                                    value = TRUE)),
+            column(6, textInput(ns("s_note"), label = NULL,
+                                placeholder = "Note (optional), e.g. free acid"))
+          ),
+          tags$small(class = "text-muted d-block mb-2",
+            "Substance names come from Dry substances, Liquid stocks and other ",
+            "recipes (a recipe as a component is a nested recipe). ",
+            "Untick 'Scales' for components that stay at 1x in a concentrate.")
+        ),
+        conditionalPanel(condition = type_is("ph"),
+          fluidRow(
+            column(5, textInput(ns("s_ph_targets"), "Target pH",
+                                placeholder = "7.4 or 7.2-7.4 or 7.4; 8.0")),
+            column(3, numericInput(ns("s_ph_temp"), "At \u00b0C (optional)", value = NA)),
+            column(4, textInput(ns("s_titrant"), "Titrant", placeholder = "e.g. NaOH"))
+          ),
+          tags$small(class = "text-muted d-block mb-2",
+            "A range (7.2-7.4) is a tolerance; a set (7.4; 8.0) lets you choose ",
+            "the value when preparing the buffer.")
+        ),
+        conditionalPanel(condition = type_is("qs"),
+          textInput(ns("s_qs_note"), "Note (optional)", width = "100%"),
+          tags$small(class = "text-muted d-block mb-2",
+            "Uses the solvent from the recipe details.")
+        ),
+        conditionalPanel(condition = type_is("action"),
+          textAreaInput(ns("s_action"), "Action or note", rows = 2, width = "100%",
+                        placeholder = "e.g. Filter (0.22 \u00b5m); degas before use")
+        ),
+        fluidRow(class = "g-2",
+          column(4, actionButton(ns("insert_step"), "Insert before selected",
+                                 icon = icon("plus"), class = "btn-success", width = "100%")),
+          column(4, actionButton(ns("append_step"), "Add at the end",
+                                 icon = icon("plus"), class = "btn-success", width = "100%")),
+          column(4, actionButton(ns("update_step"), "Replace selected",
+                                 icon = icon("rotate"), width = "100%"))
+        ),
+        tags$small(class = "text-muted d-block mt-2",
+          "Insert keeps the selected step selected, so components can be added ",
+          "one after another before 'Bring to the final volume'.")
+      )
+    )
+  )
+}
+
+#' Recipe header from the values of the details form
+header_from_form <- function(input) {
+  num <- function(x) if (is.null(x) || length(x) == 0) NA_real_ else as.numeric(x)
+  chr <- function(x) trimws(x %||% "")
+  recipe_header(chr(input$h_name), chr(input$h_group),
+                description = chr(input$h_description),
+                volume = num(input$h_volume), volume_units = input$h_volume_units %||% "ml",
+                factor = num(input$h_factor), max_factor = num(input$h_max_factor),
+                solvent = chr(input$h_solvent),
+                sterilization = input$h_sterilization %||% "",
+                storage = chr(input$h_storage), source = chr(input$h_source),
+                notes = chr(input$h_notes))
+}
+
+#' Same values in two one-row tables (NA equals NA)
+same_row <- function(a, b) {
+  all(vapply(names(a), function(col) {
+    x <- a[[col]]; y <- b[[col]]
+    (is.na(x) && is.na(y)) || (!is.na(x) && !is.na(y) && identical(as.character(x), as.character(y)))
+  }, logical(1)))
+}
+
+#' Step from the values of the step form
+item_from_form <- function(input) {
+  type <- input$s_type %||% "component"
+  num <- function(x) if (is.null(x) || length(x) == 0) NA_real_ else as.numeric(x)
+  chr <- function(x) trimws(x %||% "")
+  switch(type,
+    component = recipe_item("component", chr(input$s_substance),
+                            alternatives = paste(trimws(input$s_alternatives %||% character(0)),
+                                                 collapse = "; "),
+                            conc = num(input$s_conc), units = input$s_units %||% "",
+                            form = input$s_form %||% "both",
+                            scales = isTRUE(input$s_scales), text = chr(input$s_note)),
+    ph = recipe_item("ph", ph_targets = chr(input$s_ph_targets),
+                     ph_temp = num(input$s_ph_temp), titrant = chr(input$s_titrant)),
+    qs = recipe_item("qs", text = chr(input$s_qs_note)),
+    recipe_item("action", text = chr(input$s_action)))
+}
+
+recipe_editor_server <- function(id, recipes_db, substances_db, liquid_stocks_db,
+                                 data_dir = "data") {
+  moduleServer(id, function(input, output, session) {
+
+    # Selections to apply after the next database update (set by handlers
+    # that create, rename or delete something)
+    pending <- list(group = NULL, recipe = NULL, step = NULL)
+
+    commit <- function(db, msg = NULL) {
+      ok <- try(save_buffer_recipes_db(db, data_dir), silent = TRUE)
+      if (inherits(ok, "try-error")) {
+        showNotification(paste("Could not save buffer recipes file:",
+                               attr(ok, "condition")$message),
+                         type = "error", duration = 6)
+        return(FALSE)
+      }
+      recipes_db(sort_buffer_recipes(db))
+      if (!is.null(msg)) showNotification(msg, type = "message", duration = 2)
+      TRUE
+    }
+    fail <- function(msg) showNotification(msg, type = "error", duration = 5)
+
+    # ---- Groups -------------------------------------------------------------
+    current_group <- reactive({
+      groups <- recipes_db()$groups
+      g <- input$group
+      if (!is.null(g) && g %in% groups) g else if (length(groups) > 0) groups[1] else NULL
+    })
+
+    observeEvent(recipes_db()$groups, {
+      groups <- recipes_db()$groups
+      g <- isolate(input$group)
+      if (!is.null(pending$group) && pending$group %in% groups) g <- pending$group
+      pending$group <<- NULL
+      if (is.null(g) || !g %in% groups) g <- if (length(groups) > 0) groups[1] else character(0)
+      updateSelectInput(session, "group", choices = groups, selected = g)
+      updateSelectInput(session, "h_group", choices = groups,
+                        selected = isolate(input$h_group))
+    }, ignoreNULL = FALSE)
+
+    observeEvent(input$create_group, {
+      res <- add_recipe_group(recipes_db(), input$group_name)
+      if (!is.null(res$error)) return(fail(res$error))
+      name <- trimws(input$group_name)
+      pending$group <<- name
+      if (commit(res$db, paste0("Group '", name, "' created."))) {
+        updateTextInput(session, "group_name", value = "")
+      }
+    })
+
+    observeEvent(input$rename_group, {
+      g <- current_group()
+      if (is.null(g)) return(fail("No group to rename."))
+      res <- rename_recipe_group(recipes_db(), g, input$group_name)
+      if (!is.null(res$error)) return(fail(res$error))
+      new <- trimws(input$group_name)
+      pending$group <<- new
+      if (commit(res$db, paste0("Group renamed to '", new, "'."))) {
+        updateTextInput(session, "group_name", value = "")
+        updateSelectInput(session, "h_group", selected = new)
+      }
+    })
+
+    observeEvent(input$delete_group, {
+      g <- current_group()
+      if (is.null(g)) return()
+      n <- sum(recipes_db()$recipes$group == g)
+      showModal(modalDialog(
+        title = "Delete recipe group",
+        paste0("Delete group '", g, "'",
+               if (n > 0) paste0(" and its ", n, " recipe(s)") else "",
+               "? This cannot be undone."),
+        footer = tagList(modalButton("Cancel"),
+                         actionButton(session$ns("confirm_delete_group"), "Delete",
+                                      class = "btn-danger")),
+        easyClose = TRUE))
+    })
+
+    observeEvent(input$confirm_delete_group, {
+      removeModal()
+      g <- current_group()
+      if (is.null(g)) return()
+      commit(delete_recipe_group(recipes_db(), g)$db, paste0("Group '", g, "' deleted."))
+    })
+
+    # ---- Recipes of the selected group --------------------------------------
+    group_recipes <- reactive({
+      g <- current_group()
+      if (is.null(g)) character(0) else recipe_names(recipes_db(), g)
+    })
+
+    observeEvent(group_recipes(), {
+      choices <- group_recipes()
+      r <- isolate(input$recipe)
+      # A recipe to select after a change: kept until its group is shown
+      # (the group selector may update a moment later)
+      p <- pending$recipe
+      if (!is.null(p) && p %in% choices) {
+        r <- p
+        pending$recipe <<- NULL
+      } else if (!is.null(p) && !p %in% isolate(recipes_db())$recipes$recipe) {
+        pending$recipe <<- NULL
+      }
+      if (is.null(r) || !r %in% choices) r <- if (length(choices) > 0) choices[1] else character(0)
+      updateSelectInput(session, "recipe", choices = choices, selected = r)
+    }, ignoreNULL = FALSE)
+
+    current_recipe <- reactive({
+      r <- input$recipe
+      if (!is.null(r) && length(r) == 1 && r %in% recipes_db()$recipes$recipe) r else NULL
+    })
+
+    output$no_recipe <- renderUI({
+      if (!is.null(current_recipe())) return(NULL)
+      tags$div(class = "alert alert-info",
+        if (length(recipes_db()$groups) == 0) "Create a group, then add recipes to it."
+        else "Select a recipe, or type a name and press New.")
+    })
+    observe(shinyjs::toggle("recipe_panel", condition = !is.null(current_recipe())))
+
+    observeEvent(input$new_recipe, {
+      g <- current_group()
+      if (is.null(g)) return(fail("Create a group first."))
+      name <- trimws(input$recipe_name %||% "")
+      res <- add_recipe(recipes_db(), recipe_header(name, g))
+      if (!is.null(res$error)) return(fail(res$error))
+      res$db <- set_recipe_items(res$db, name, recipe_item("qs"))
+      pending$recipe <<- name
+      if (commit(res$db, paste0("Recipe '", name, "' created."))) {
+        updateTextInput(session, "recipe_name", value = "")
+      }
+    })
+
+    observeEvent(input$clone_recipe, {
+      r <- current_recipe()
+      if (is.null(r)) return(fail("Select a recipe to clone."))
+      name <- trimws(input$recipe_name %||% "")
+      if (!nzchar(name)) name <- paste(r, "copy")
+      res <- clone_recipe(recipes_db(), r, name)
+      if (!is.null(res$error)) return(fail(res$error))
+      pending$recipe <<- name
+      if (commit(res$db, paste0("Recipe '", r, "' copied to '", name, "'."))) {
+        updateTextInput(session, "recipe_name", value = "")
+      }
+    })
+
+    observeEvent(input$delete_recipe, {
+      r <- current_recipe()
+      if (is.null(r)) return()
+      users <- unique(recipes_db()$items$recipe[recipes_db()$items$type == "component" &
+                                                  recipes_db()$items$substance == r])
+      showModal(modalDialog(
+        title = "Delete recipe",
+        paste0("Delete recipe '", r, "'? This cannot be undone."),
+        if (length(users) > 0) tags$p(class = "text-danger mt-2",
+          "It is used as a component of: ", paste(users, collapse = ", "), "."),
+        footer = tagList(modalButton("Cancel"),
+                         actionButton(session$ns("confirm_delete_recipe"), "Delete",
+                                      class = "btn-danger")),
+        easyClose = TRUE))
+    })
+
+    observeEvent(input$confirm_delete_recipe, {
+      removeModal()
+      r <- current_recipe()
+      if (is.null(r)) return()
+      commit(delete_recipe(recipes_db(), r)$db, paste0("Recipe '", r, "' deleted."))
+    })
+
+    # ---- Recipe details -----------------------------------------------------
+    saved_header <- reactive({
+      r <- current_recipe()
+      if (is.null(r)) NULL else get_recipe_header(recipes_db(), r)
+    })
+
+    fill_header <- function(h) {
+      updateTextInput(session, "h_name", value = h$recipe)
+      updateSelectInput(session, "h_group", choices = recipes_db()$groups, selected = h$group)
+      updateTextInput(session, "h_description", value = h$description)
+      updateNumericInput(session, "h_volume", value = h$volume)
+      updateSelectInput(session, "h_volume_units", selected = h$volume_units)
+      updateNumericInput(session, "h_factor", value = h$factor)
+      updateNumericInput(session, "h_max_factor", value = h$max_factor)
+      updateTextInput(session, "h_solvent", value = h$solvent)
+      updateSelectInput(session, "h_sterilization", selected = h$sterilization)
+      updateTextInput(session, "h_storage", value = h$storage)
+      updateTextInput(session, "h_source", value = h$source)
+      updateTextAreaInput(session, "h_notes", value = h$notes)
+    }
+
+    # The form is filled when another recipe is selected (not when the
+    # database changes, so unsaved edits survive step changes)
+    observeEvent(current_recipe(), {
+      h <- saved_header()
+      if (!is.null(h)) fill_header(h)
+    })
+
+    header_changed <- reactive({
+      h <- saved_header()
+      req(h, !is.null(input$h_name))
+      !same_row(header_from_form(input), h)
+    })
+
+    output$header_state <- renderUI({
+      if (isTRUE(header_changed())) {
+        tags$span(class = "text-warning fw-bold", icon("circle-exclamation"),
+                  " Unsaved changes")
+      } else {
+        tags$span(class = "text-muted", icon("check"), " Saved")
+      }
+    })
+
+    observeEvent(input$save_header, {
+      r <- current_recipe()
+      if (is.null(r)) return()
+      h <- header_from_form(input)
+      res <- update_recipe_header(recipes_db(), r, h)
+      if (!is.null(res$error)) return(fail(res$error))
+      pending$group <<- h$group
+      pending$recipe <<- h$recipe
+      commit(res$db, "Recipe details saved.")
+    })
+
+    # ---- Steps --------------------------------------------------------------
+    items <- reactive({
+      r <- current_recipe()
+      if (is.null(r)) empty_recipe_items_df() else get_recipe_items(recipes_db(), r)
+    })
+
+    selected_step <- reactive({
+      s <- suppressWarnings(as.integer(input$step))
+      if (length(s) == 1 && !is.na(s) && s >= 1 && s <= nrow(items())) s else NA_integer_
+    })
+
+    observeEvent(items(), {
+      it <- items()
+      n <- nrow(it)
+      labels <- vapply(seq_len(n), function(i) paste0(i, ". ", recipe_item_label(it[i, ])),
+                       character(1))
+      s <- pending$step %||% isolate(selected_step())
+      pending$step <<- NULL
+      if (length(s) == 0 || is.na(s) || s > n) s <- n
+      updateSelectInput(session, "step", choices = setNames(as.character(seq_len(n)), labels),
+                        selected = if (n > 0) as.character(max(s, 1)) else character(0))
+    }, ignoreNULL = FALSE)
+
+    output$recipe_warnings <- renderUI({
+      r <- current_recipe()
+      req(r)
+      w <- buffer_recipe_warnings(recipes_db(), r)
+      if (length(w) == 0) return(NULL)
+      tags$div(class = "alert alert-warning py-2 small",
+               tags$ul(class = "mb-0", lapply(w, tags$li)))
+    })
+
+    # Substance choices: dry substances, liquid stocks, other recipes
+    substance_choices <- reactive({
+      subs <- c(substances_db()$all$substance,
+                get_liquid_stock_substances(liquid_stocks_db()),
+                setdiff(recipes_db()$recipes$recipe, current_recipe()))
+      subs <- unique(subs[!is.na(subs) & nzchar(subs)])
+      subs[order(tolower(subs))]
+    })
+
+    # Update the choices keeping the selection (also names typed by hand)
+    set_substances <- function(substance, alternatives) {
+      subs <- substance_choices()
+      updateSelectizeInput(session, "s_substance",
+                           choices = unique(c(subs, substance[nzchar(substance)])),
+                           selected = substance)
+      updateSelectizeInput(session, "s_alternatives",
+                           choices = unique(c(subs, alternatives)), selected = alternatives)
+    }
+
+    observe({
+      substance_choices()
+      set_substances(isolate(input$s_substance) %||% "",
+                     isolate(input$s_alternatives) %||% character(0))
+    })
+
+    save_items <- function(new_items, step = NULL, msg = NULL) {
+      r <- current_recipe()
+      req(r)
+      pending$step <<- step
+      commit(set_recipe_items(recipes_db(), r, new_items), msg)
+    }
+
+    observeEvent(input$step_up, {
+      s <- selected_step()
+      if (is.na(s) || s <= 1) return()
+      save_items(move_recipe_item(items(), s, -1), step = s - 1)
+    })
+
+    observeEvent(input$step_down, {
+      s <- selected_step()
+      if (is.na(s) || s >= nrow(items())) return()
+      save_items(move_recipe_item(items(), s, 1), step = s + 1)
+    })
+
+    observeEvent(input$step_delete, {
+      s <- selected_step()
+      if (is.na(s)) return(fail("Select a step."))
+      save_items(delete_recipe_item(items(), s), step = max(s - 1, 1), msg = "Step deleted.")
+    })
+
+    # Insert before the selected step (at the end when none is selected);
+    # the selected step stays selected
+    observeEvent(input$insert_step, {
+      req(current_recipe())
+      s <- selected_step()
+      res <- insert_recipe_item(items(), item_from_form(input),
+                                after = if (is.na(s)) NULL else s - 1)
+      if (!is.null(res$error)) return(fail(res$error))
+      save_items(res$items, step = if (is.na(s)) nrow(res$items) else s + 1,
+                 msg = "Step added.")
+    })
+
+    observeEvent(input$append_step, {
+      req(current_recipe())
+      res <- insert_recipe_item(items(), item_from_form(input))
+      if (!is.null(res$error)) return(fail(res$error))
+      save_items(res$items, step = nrow(res$items), msg = "Step added.")
+    })
+
+    observeEvent(input$update_step, {
+      s <- selected_step()
+      if (is.na(s)) return(fail("Select a step."))
+      res <- update_recipe_item(items(), s, item_from_form(input))
+      if (!is.null(res$error)) return(fail(res$error))
+      save_items(res$items, step = s, msg = "Step replaced.")
+    })
+
+    # Edit: copy the selected step into the form
+    observeEvent(input$step_edit, {
+      s <- selected_step()
+      if (is.na(s)) return(fail("Select a step."))
+      it <- items()[s, ]
+      updateRadioButtons(session, "s_type", selected = it$type)
+      if (it$type == "component") {
+        set_substances(it$substance, split_alternatives(it$alternatives))
+        updateNumericInput(session, "s_conc", value = it$conc)
+        updateSelectInput(session, "s_units", selected = it$units)
+        updateRadioButtons(session, "s_form", selected = it$form)
+        updateCheckboxInput(session, "s_scales", value = isTRUE(it$scales))
+        updateTextInput(session, "s_note", value = it$text)
+      } else if (it$type == "ph") {
+        updateTextInput(session, "s_ph_targets", value = it$ph_targets)
+        updateNumericInput(session, "s_ph_temp", value = it$ph_temp)
+        updateTextInput(session, "s_titrant", value = it$titrant)
+      } else if (it$type == "qs") {
+        updateTextInput(session, "s_qs_note", value = it$text)
+      } else {
+        updateTextAreaInput(session, "s_action", value = it$text)
+      }
+    })
+  })
+}

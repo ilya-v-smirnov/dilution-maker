@@ -80,7 +80,7 @@ ui <- function(req) {
       saved_recipes_ui("recipes")
     ),
 
-    # --- Tab 7: Databases (MW, stocks, liquid stocks; R/ui_mw_database.R) ---
+    # --- Tab 7: Databases (MW, stocks, liquid stocks, buffer recipes) ---
     tabPanel("Databases",
       icon = icon("database"),
       mw_database_ui("mw_db")
@@ -109,6 +109,7 @@ server <- function(input, output, session) {
   substances_db <- reactiveVal(load_substances_db("data"))
   stocks_db     <- reactiveVal(load_stocks_db("data"))
   liquid_stocks_db <- reactiveVal(load_liquid_stocks_db("data"))
+  buffer_recipes_db <- reactiveVal(load_buffer_recipes_db("data"))
   pipettes_db   <- reactiveVal(load_pipettes_db("data"))
 
   # --- Saved settings (defaults of the tabs, precision dialog switch) ---
@@ -133,7 +134,7 @@ server <- function(input, output, session) {
   saved_recipes_server("recipes", memory, data_dir = "data")
   history_panel_server("history", memory)
   mw_database_server("mw_db", proteins_db, substances_db, stocks_db, liquid_stocks_db,
-                     pipettes_db, data_dir = "data")
+                     buffer_recipes_db, pipettes_db, data_dir = "data")
 }
 
 # ==============================================================================
