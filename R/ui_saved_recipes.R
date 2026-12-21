@@ -553,6 +553,9 @@ export_word_document <- function(memory, filepath, show_pipettes = TRUE,
         line <- trimws(line)
         if (!nzchar(line)) next
 
+        # Checklist of a buffer: set apart from the steps by an empty line
+        if (identical(line, CHECKLIST_HEADER)) doc <- officer::body_add_par(doc, "")
+
         if (identical(line, SERIES_HEADER)) {
           # Dilution series of the recipe: empty line, tabbed bold header,
           # tabbed dilution lines (Calibri Light 14pt)

@@ -20,6 +20,8 @@
 SMALLEST_WEIGHABLE_G <- 1e-3     # below: hard to weigh, use a liquid stock
 SMALLEST_PIPETTED_L  <- 1e-6     # below: unreliable pipetting
 
+CHECKLIST_HEADER <- "Reagents to collect:"
+
 #' Concentration in internal units: list(kind, value)
 solution_conc <- function(value, unit) {
   if (is_molar_conc(unit)) return(list(kind = "molar", value = molar_conc_to_molL(value, unit)))
@@ -80,14 +82,25 @@ component_sources <- function(item, dbs, mode = "reagents") {
           e <- lookup_substance_entry(dbs$substances, sheet, labels[i])
           add(key = paste("dry", sheet, e$label, sep = "|"), type = "dry",
               label = paste0(e$label, ", powder"), name = e$label, substance = name,
-              mw = e$MW, purity = e$purity, cat = e$cat)
+              mw = e$MW, purity = e$purity, entry = e, sheet = sheet)
           found <- TRUE
         }
       }
     }
     if (kind == "vv" && !is_recipe) {
-      add(key = paste0("neat|", name), type = "neat", label = paste(name, "(undiluted)"),
-          name = name, substance = name)
+      # Liquids recorded in Custom substances (supplier, location), else by name
+      custom <- dbs$substances[["Custom substances"]]
+      own <- sheet_labels(custom)[which(tolower(trimws(custom$substance)) == tolower(name))]
+      for (label in own) {
+        add(key = paste("neat", name, label, sep = "|"), type = "neat",
+            label = paste(label, "(undiluted)"), name = label, substance = name,
+            entry = lookup_substance_entry(dbs$substances, "Custom substances", label),
+            sheet = "Custom substances")
+      }
+      if (length(own) == 0) {
+        add(key = paste0("neat|", name), type = "neat", label = paste(name, "(undiluted)"),
+            name = name, substance = name)
+      }
     }
     if (item$form != "dry") {
       v <- get_liquid_stock_variants(dbs$liquid_stocks, name)
@@ -120,7 +133,7 @@ component_sources <- function(item, dbs, mode = "reagents") {
     if (may_weigh && !found) {
       add(key = paste0("dry||", name), type = "dry",
           label = paste(name, "powder (not in databases)", sep = ", "), name = name,
-          substance = name, mw = NA_real_, purity = NA_real_, cat = "")
+          substance = name, mw = NA_real_, purity = NA_real_)
     }
   }
   c(out, given)
@@ -138,6 +151,28 @@ recipe_solution_sources <- function(item) {
          label = paste0(item$substance, ", ", conc, " solution"), substance = item$substance,
          conc = sol$conc[i], units = sol$units[i], solvent = "")
   })
+}
+
+# --- Checklist of reagents to collect -------------------------------------------------
+
+#' One line of the checklist: an empty box and what the databases say about
+#' the reagent (all filled columns of Custom substances).
+reagent_checklist_line <- function(src) {
+  e <- src$entry
+  part <- function(prefix, x) if (nzchar(x %||% "")) paste0(prefix, x)
+  fields <- if (is.null(e)) {
+    c(src$name %||% src$label, if (src$type %in% c("dry", "neat")) "not in Custom substances")
+  } else {
+    c(e$substance, part("", e$supplier), part("purity ", format_purity(e$purity)),
+      part("cat# ", e$cat), if (!is.na(e$MW)) paste("MW", num_plain(e$MW)),
+      part("location: ", e$location),
+      if (src$sheet != "Custom substances") "not in Custom substances")
+  }
+  paste("\u2610", paste(fields, collapse = " | "))
+}
+
+is_plain_water <- function(solvent) {
+  grepl("water|milli|^mq$|h2o|h\u2082o", tolower(trimws(solvent)))
 }
 
 #' Factor at which a recipe is used as it is: 1x, or its default factor when
@@ -180,7 +215,7 @@ dilute_solvent_stock <- function(name, src, vol_L) {
     instruction_text = paste0(name, ", 1x, ", format_volume(vol_L), "\n1. Mix ",
                               format_volume(stock_L), " ", stock_name, " with ",
                               format_volume(vol_L - stock_L), " ", water),
-    technical_metadata = list(consumption = data.frame(
+    technical_metadata = list(reagents = paste("\u2610", stock_name), consumption = data.frame(
       role = c("Stock", "Solvent"), component = c(stock_name, water), kind = "volume",
       amount = c(stock_L, vol_L - stock_L), stringsAsFactors = FALSE))
   )
@@ -280,7 +315,7 @@ component_amount <- function(item, src, vol_L, factor, mw_of, use_purity = TRUE)
 }
 
 is_aqueous <- function(solvent) {
-  grepl("water|milli|^mq$|h2o|h\u2082o|buffer|pbs|tbs", tolower(trimws(solvent)))
+  is_plain_water(solvent) | grepl("buffer|pbs|tbs", tolower(trimws(solvent)))
 }
 
 format_amount <- function(kind, amount) {
@@ -339,6 +374,7 @@ prepare_buffer <- function(dbs, recipe, volume, volume_units, factor = NULL,
   errors <- character(0); needs_mw <- character(0); warnings <- character(0)
   amounts <- vector("list", nrow(items))
   ph_text <- character(nrow(items))
+  reagents <- character(0)   # checklist lines
   subs <- list()          # nested recipes to prepare first
 
   add_sub <- function(name, amount_L, f) {
@@ -372,6 +408,7 @@ prepare_buffer <- function(dbs, recipe, volume, volume_units, factor = NULL,
           "pipette reliably. Use a more dilute stock or a larger volume."))
       }
       if (!is.null(a$recipe)) add_sub(a$recipe, a$amount, a$recipe_factor)
+      else reagents <- c(reagents, reagent_checklist_line(src))
     } else if (it$type == "ph") {
       ps <- parse_ph_targets(it$ph_targets)
       if (!is.null(ps$error)) { errors <- c(errors, ps$error); next }
@@ -433,8 +470,16 @@ prepare_buffer <- function(dbs, recipe, volume, volume_units, factor = NULL,
   sub_text <- unlist(lapply(subs, function(s) {
     paste0("First prepare ", s$instruction_text, "\n")
   }))
-  text <- paste(c(title, sub_text, if (length(subs) > 0) paste0("Then ", recipe, ":"), body),
-                collapse = "\n")
+  if (sol_src$type == "ready" && !is_plain_water(solvent)) {
+    reagents <- c(reagents, paste("\u2610", solvent))
+  }
+  reagents <- unique(c(reagents, unlist(lapply(subs, function(s) s$technical_metadata$reagents))))
+  # One checklist for everything, after the main recipe
+  checklist <- if (identical(mode, "reagents") && length(parents) == 0 && length(reagents) > 0) {
+    c("", CHECKLIST_HEADER, reagents)
+  }
+  text <- paste(c(title, sub_text, if (length(subs) > 0) paste0("Then ", recipe, ":"), body,
+                  checklist), collapse = "\n")
 
   list(
     scenario_type = "buffer",
@@ -454,7 +499,7 @@ prepare_buffer <- function(dbs, recipe, volume, volume_units, factor = NULL,
       composition = buffer_composition(items, amounts, solvent, solvent_L),
       consumption = buffer_consumption(amounts, solvent, solvent_L, subs,
                                        solvent_prepared = sol_src$type != "ready"),
-      start_volume_L = start_L, solvent_L = solvent_L, timestamp = Sys.time()
+      reagents = reagents, start_volume_L = start_L, solvent_L = solvent_L, timestamp = Sys.time()
     )
   )
 }

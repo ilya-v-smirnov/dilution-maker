@@ -127,7 +127,7 @@ dry_substance_server <- function(id, memory, mw_db,
         req(entry)
         list(substance = entry$substance, label = entry$label, mw = entry$MW,
              source = src, supplier = entry$supplier, purity = entry$purity,
-             cat = entry$cat)
+             cat = entry$cat, location = entry$location)
       }
     })
 
@@ -142,7 +142,8 @@ dry_substance_server <- function(id, memory, mw_db,
       }
       extras <- c(
         if (!is.na(info$purity)) paste0("Purity = ", format_purity(info$purity)),
-        if (nzchar(info$cat)) paste0("Cat# ", info$cat)
+        if (nzchar(info$cat)) paste0("Cat# ", info$cat),
+        if (nzchar(info$location %||% "")) paste0("Location: ", info$location)
       )
       tags$div(class = "alert alert-success",
         tags$strong(if (nzchar(info$label)) info$label else info$substance),

@@ -6,7 +6,7 @@ test_that("missing MW files fall back to the built-in databases", {
   expect_equal(s$sheet_names, c("Common substances", "Custom substances"))
   expect_equal(lookup_mw("NaCl", s, "Common substances"), 58.44)
   expect_equal(nrow(s[["Custom substances"]]), 0)
-  expect_named(s[["Custom substances"]], c("substance", "MW", "supplier", "purity", "cat"))
+  expect_named(s[["Custom substances"]], c("substance", "MW", "supplier", "purity", "cat", "location"))
   p <- load_proteins_db(d)
   expect_equal(lookup_mw("bsa", p), 66500)                     # case-insensitive
   expect_true(is.na(lookup_mw("unobtainium", p)))
@@ -39,6 +39,7 @@ test_that("a custom substances file without the new columns still loads", {
   db <- load_substances_db(d)
   cs <- db[["Custom substances"]]
   expect_equal(cs$supplier, "")
+  expect_equal(cs$location, "")
   expect_true(is.na(cs$purity))
   expect_equal(sheet_labels(cs), "EDTA Na2")
   expect_equal(lookup_mw("NaCl", db, "Common substances"), 58.44)   # common file missing -> built-in

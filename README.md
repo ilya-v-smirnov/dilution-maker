@@ -63,7 +63,7 @@ an antibody stock in mg/ml diluted to nM. The molecular weight comes from the
 
 Mass of powder to weigh for a target concentration and volume. Substances
 come from the **Common/Custom substances** databases or are entered manually.
-Custom substances can record a supplier, purity and catalogue number; the mass
+Custom substances can record a supplier, purity, catalogue number and location; the mass
 to weigh is **corrected for purity** (an empty purity counts as 100%).
 
 ![Dry Substance calculating the mass of 99% pure NaCl for 100 ml of a 1.5 M solution](docs/screenshots/dry_substance.png)
@@ -177,6 +177,16 @@ HBS-EP+, 1x, pH 7.4, 1 L
 4. Add:
    - 0.5 ml Tween-20 (0.05% v/v), P20
 5. Bring to 1 L with Milli-Q water
+```
+
+With **My reagents** the instruction ends with a checklist of the reagents to
+collect: an empty box and everything Custom substances holds about each one
+(also in Saved Results and in the exports):
+
+```
+Reagents to collect:
+☐ HEPES | Sigma | purity 99.5% | cat# H3375 | MW 238.3 | location: shelf 3
+☐ Sodium azide, 10% w/v solution
 ```
 
 If a molecular weight is missing, a field to enter it appears; save the
@@ -413,7 +423,7 @@ pipettes stay on your computer. **Back up this folder yourself.**
 |---|---|---|
 | `common_substances.xlsx` | Common substances | `substance`, `MW` |
 | `common_proteins.xlsx` | Common proteins | `substance`, `MW` |
-| `private/custom_substances.xlsx` | Custom substances | `substance`, `MW`, `supplier`, `purity` (%), `cat` |
+| `private/custom_substances.xlsx` | Custom substances | `substance`, `MW`, `supplier`, `purity` (%), `cat`, `location` |
 | `private/custom_proteins.xlsx` | Custom proteins | `substance`, `MW` |
 | `private/available_stocks.xlsx` | Available stocks | `substance`, `date`, `conc`, `units`, `comments` |
 | `private/liquid_stocks.xlsx` | Liquid stocks | `substance`, `conc`, `units`, `solvent`, `pH`, `date`, `comments` |

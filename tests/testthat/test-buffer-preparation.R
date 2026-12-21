@@ -7,6 +7,7 @@ test_dbs <- function() {
                        stringsAsFactors = FALSE)
   custom <- data.frame(substance = c("NaCl", "EDTA disodium dihydrate"), MW = c(58.44, 372.24),
                        supplier = c("Merck", "Sigma"), purity = c(99, NA), cat = c("S1", ""),
+                       location = c("shelf 3", ""),
                        stringsAsFactors = FALSE)
   liquid <- empty_liquid_stocks_df()
   add <- function(...) liquid <<- add_liquid_stock(liquid, ...)$data
@@ -232,6 +233,40 @@ test_that("the solvent can be diluted from a stock or prepared from its recipe",
   expect_equal(r$technical_metadata$consumption$amount[2], 0.98 * 0.137 * 58.44)
 })
 
+test_that("the recipe ends with a checklist of the reagents to collect", {
+  dbs <- test_dbs()
+  lines_of <- function(...) {
+    strsplit(prepare_buffer(...)$instruction_text, "\n")[[1]]
+  }
+  x <- lines_of(dbs, "HBS-EP+", 1, "L", sources = list("4" = "dry||Sodium azide"))
+  i <- which(x == "Reagents to collect:")
+  expect_equal(x[(i + 1):length(x)], paste("\u2610", c(
+    "HEPES | MW 238.3 | not in Custom substances",
+    "NaCl | Merck | purity 99% | cat# S1 | MW 58.44 | location: shelf 3",
+    "EDTA disodium dihydrate | Sigma | MW 372.24",
+    "Sodium azide | not in Custom substances",
+    "Tween-20 | not in Custom substances")))
+  # only with the user's own reagents
+  expect_false(any(grepl("collect|\u2610", lines_of(dbs, "HBS-EP+", 1, "L", mode = "general"))))
+
+  # undiluted liquids recorded in Custom substances
+  cs <- dbs$substances[["Custom substances"]]
+  dbs$substances[["Custom substances"]] <- rbind(cs, data.frame(substance = "Tween-20", MW = 1228,
+    supplier = "Sigma", purity = NA, cat = "P1379", location = "shelf 5"))
+  x <- lines_of(dbs, "HBS-EP+", 1, "L")
+  expect_equal(tail(x, 1), "\u2610 Tween-20 | Sigma | cat# P1379 | MW 1228 | location: shelf 5")
+  expect_true(any(grepl("0.5 ml Tween-20 Sigma (0.05% v/v)", x, fixed = TRUE)))
+
+  # nested recipes: one list at the end, without repeats
+  dbs <- add_test_recipe(dbs, "TBS", comp("NaCl", conc = 150, units = "mM", form = "dry"))
+  dbs <- add_test_recipe(dbs, "Mix", rbind(comp("NaCl", conc = 10, units = "mM", form = "dry"),
+                                           comp("FBS", conc = 2, units = "% v/v")), solvent = "TBS")
+  x <- lines_of(dbs, "Mix", 1, "L", solvent_source = "prepare")
+  expect_equal(sum(x == "Reagents to collect:"), 1)
+  expect_equal(sum(grepl("^\u2610 NaCl", x)), 1)
+  expect_equal(tail(lines_of(dbs, "Mix", 1, "L"), 1), "\u2610 TBS")     # ready solvent
+})
+
 test_that("files with the former maximum factor are read as a list of factors", {
   d <- local_data_dir()
   path <- db_file_path(d, "buffer_recipes")
@@ -267,6 +302,8 @@ test_that("buffers are saved, counted and exported with the other results", {
   text <- officer::docx_summary(officer::read_docx(f))$text
   expect_true("Buffers & Solutions" %in% text)
   expect_true(any(grepl("2.38 g HEPES", text, fixed = TRUE)))
+  expect_true(any(grepl("^\u2610 NaCl \\| Merck", text)))
+  expect_equal(text[which(text == CHECKLIST_HEADER)[1] - 1], "")
 })
 
 test_that("the Buffers & Solutions tab calculates, saves and adds to Liquid stocks", {
