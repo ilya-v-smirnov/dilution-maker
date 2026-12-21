@@ -20,7 +20,7 @@ test_that("init_data_files creates every missing file", {
   expect_equal(nrow(s[["Common substances"]]), nrow(get_builtin_substances()[["Common substances"]]))
   expect_equal(nrow(s[["Custom substances"]]), 0)
   expect_named(readxl::read_excel(db_file_path(d, "custom_substances")),
-               c("substance", "MW", "supplier", "purity", "cat"))
+               c("substance", "MW", "supplier", "purity", "cat", "location"))
   expect_equal(nrow(load_proteins_db(d)[["Custom proteins"]]), 0)
   expect_equal(nrow(load_stocks_db(d)$data), 0)
   expect_named(readxl::read_excel(db_file_path(d, "stocks")),

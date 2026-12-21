@@ -73,11 +73,13 @@ get_builtin_substances <- function() {
 }
 
 #' Empty Custom substances sheet. Custom substances carry optional
-#' supplier / purity (%) / catalogue number on top of substance + MW.
+#' supplier / purity (%) / catalogue number / location (where it is kept)
+#' on top of substance + MW.
 empty_custom_substances_df <- function() {
   data.frame(
     substance = character(0), MW = numeric(0),
     supplier  = character(0), purity = numeric(0), cat = character(0),
+    location  = character(0),
     stringsAsFactors = FALSE
   )
 }
@@ -149,7 +151,7 @@ read_mw_sheet <- function(path, sheet) {
 }
 
 #' Coerce a loaded sheet to the template's columns and types. Columns
-#' missing from the file (e.g. an older file without supplier/purity/cat)
+#' missing from the file (e.g. an older file without supplier/purity/cat/location)
 #' are added empty; extra columns are dropped.
 conform_to_template <- function(df, template) {
   n <- nrow(df)
@@ -291,7 +293,7 @@ get_substance_labels_from_sheet <- function(db, sheet) {
 }
 
 #' Resolve a sheet row by its display label.
-#' @return list(substance, label, MW, supplier, purity, cat) or NULL.
+#' @return list(substance, label, MW, supplier, purity, cat, location) or NULL.
 lookup_substance_entry <- function(db, sheet, label) {
   if (is.null(label) || !sheet %in% db$sheet_names) return(NULL)
   df <- db[[sheet]]
@@ -304,7 +306,8 @@ lookup_substance_entry <- function(db, sheet, label) {
     MW        = row$MW,
     supplier  = if ("supplier" %in% names(row)) row$supplier else "",
     purity    = if ("purity" %in% names(row)) row$purity else NA_real_,
-    cat       = if ("cat" %in% names(row)) row$cat else ""
+    cat       = if ("cat" %in% names(row)) row$cat else "",
+    location  = if ("location" %in% names(row)) row$location else ""
   )
 }
 

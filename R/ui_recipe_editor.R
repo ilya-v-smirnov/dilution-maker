@@ -5,7 +5,7 @@
 # ordered steps (components, pH adjustment, bringing to volume, actions).
 # Every change is saved to data/private/buffer_recipes.xlsx at once, except
 # the recipe details form, which has its own Save button.
-# The Buffers & Solutions tab only uses the recipes (prepares them).
+# The Buffers & Solutions tab (R/ui_buffers.R) only prepares the recipes.
 # ==============================================================================
 
 recipe_editor_ui <- function(id) {
@@ -69,12 +69,15 @@ recipe_editor_ui <- function(id) {
           column(3, selectInput(ns("h_volume_units"), "\u00a0", choices = VOLUME_UNITS,
                                 selected = "L")),
           column(3, numericInput(ns("h_factor"), "Default factor, x", value = 1, min = 0)),
-          column(3, numericInput(ns("h_max_factor"), "Max factor, x", value = NA, min = 0))
+          column(3, textInput(ns("h_factors"), "Allowed factors, x",
+                              placeholder = "1; 10 or 1-10"))
         ),
         fluidRow(
-          column(6, textInput(ns("h_solvent"), "Solvent (bring to volume with)",
+          column(5, textInput(ns("h_solvent"), "Solvent (bring to volume with)",
                               width = "100%")),
-          column(6, selectInput(ns("h_sterilization"), "Sterilization",
+          column(3, numericInput(ns("h_start_pct"), "Start with, % of volume",
+                                 value = DEFAULT_START_PCT, min = 1, max = 100, step = 5)),
+          column(4, selectInput(ns("h_sterilization"), "Sterilization",
                                 choices = STERILIZATION_CHOICES, width = "100%"))
         ),
         fluidRow(
@@ -89,8 +92,10 @@ recipe_editor_ui <- function(id) {
           uiOutput(ns("header_state"), inline = TRUE)
         ),
         tags$small(class = "text-muted d-block mt-2",
-          "Max factor: the strongest concentrate (e.g. 10 for a 10x stock) that ",
-          "can be prepared; empty = no limit.")
+          "Allowed factors: concentrates that can be prepared, as a set (1; 10) or a ",
+          "range (1-10, chosen in steps of 0.1); empty = the default factor only. ",
+          "Start with: share of the final volume taken as solvent before the pH is ",
+          "adjusted and the volume made up.")
       ),
 
       wellPanel(
@@ -132,14 +137,17 @@ recipe_editor_ui <- function(id) {
             column(5, radioButtons(ns("s_form"), "Use", choices = COMPONENT_FORMS))
           ),
           fluidRow(
-            column(6, checkboxInput(ns("s_scales"), "Scales with the concentration factor",
-                                    value = TRUE)),
-            column(6, textInput(ns("s_note"), label = NULL,
-                                placeholder = "Note (optional), e.g. free acid"))
+            column(6, textInput(ns("s_solutions"), "Stock solutions (optional)",
+                                placeholder = "e.g. 10% w/v", width = "100%")),
+            column(6, textInput(ns("s_note"), "Note (optional)",
+                                placeholder = "e.g. free acid", width = "100%"))
           ),
+          checkboxInput(ns("s_scales"), "Scales with the concentration factor", value = TRUE),
           tags$small(class = "text-muted d-block mb-2",
             "Substance names come from Dry substances, Liquid stocks and other ",
             "recipes (a recipe as a component is a nested recipe). ",
+            "Stock solutions are offered besides the powder even when they are not ",
+            "in Liquid stocks; separate several with ';'. ",
             "Untick 'Scales' for components that stay at 1x in a concentrate.")
         ),
         conditionalPanel(condition = type_is("ph"),
@@ -150,8 +158,8 @@ recipe_editor_ui <- function(id) {
             column(4, textInput(ns("s_titrant"), "Titrant", placeholder = "e.g. NaOH"))
           ),
           tags$small(class = "text-muted d-block mb-2",
-            "A range (7.2-7.4) is a tolerance; a set (7.4; 8.0) lets you choose ",
-            "the value when preparing the buffer.")
+            "With a set (7.4; 8.0) or a range (7.2-7.4, in steps of 0.1) the value ",
+            "is chosen when the buffer is prepared.")
         ),
         conditionalPanel(condition = type_is("qs"),
           textInput(ns("s_qs_note"), "Note (optional)", width = "100%"),
@@ -173,6 +181,22 @@ recipe_editor_ui <- function(id) {
         tags$small(class = "text-muted d-block mt-2",
           "Insert keeps the selected step selected, so components can be added ",
           "one after another before 'Bring to the final volume'.")
+      ),
+
+      wellPanel(
+        h4("Add to Liquid stocks"),
+        uiOutput(ns("stock_choices")),
+        fluidRow(
+          column(4, textInput(ns("stock_date"), "Date (optional)",
+                              value = format(Sys.Date(), "%d.%m.%Y"), width = "100%")),
+          column(8, textInput(ns("stock_comments"), "Comments (optional)",
+                              placeholder = "e.g. fridge 2, shelf B", width = "100%"))
+        ),
+        actionButton(ns("to_stocks_btn"), "Add to Liquid stocks",
+                     icon = icon("bottle-droplet"), class = "btn-success"),
+        tags$small(class = "text-muted d-block mt-2",
+          "Records the solution made by this recipe, with the saved recipe details, ",
+          "so that other recipes can use it.")
       )
     )
   )
@@ -185,8 +209,8 @@ header_from_form <- function(input) {
   recipe_header(chr(input$h_name), chr(input$h_group),
                 description = chr(input$h_description),
                 volume = num(input$h_volume), volume_units = input$h_volume_units %||% "ml",
-                factor = num(input$h_factor), max_factor = num(input$h_max_factor),
-                solvent = chr(input$h_solvent),
+                factor = num(input$h_factor), factors = chr(input$h_factors),
+                solvent = chr(input$h_solvent), start_pct = num(input$h_start_pct),
                 sterilization = input$h_sterilization %||% "",
                 storage = chr(input$h_storage), source = chr(input$h_source),
                 notes = chr(input$h_notes))
@@ -211,6 +235,7 @@ item_from_form <- function(input) {
                                                  collapse = "; "),
                             conc = num(input$s_conc), units = input$s_units %||% "",
                             form = input$s_form %||% "both",
+                            solutions = chr(input$s_solutions),
                             scales = isTRUE(input$s_scales), text = chr(input$s_note)),
     ph = recipe_item("ph", ph_targets = chr(input$s_ph_targets),
                      ph_temp = num(input$s_ph_temp), titrant = chr(input$s_titrant)),
@@ -400,8 +425,9 @@ recipe_editor_server <- function(id, recipes_db, substances_db, liquid_stocks_db
       updateNumericInput(session, "h_volume", value = h$volume)
       updateSelectInput(session, "h_volume_units", selected = h$volume_units)
       updateNumericInput(session, "h_factor", value = h$factor)
-      updateNumericInput(session, "h_max_factor", value = h$max_factor)
+      updateTextInput(session, "h_factors", value = h$factors)
       updateTextInput(session, "h_solvent", value = h$solvent)
+      updateNumericInput(session, "h_start_pct", value = h$start_pct)
       updateSelectInput(session, "h_sterilization", selected = h$sterilization)
       updateTextInput(session, "h_storage", value = h$storage)
       updateTextInput(session, "h_source", value = h$source)
@@ -550,6 +576,82 @@ recipe_editor_server <- function(id, recipes_db, substances_db, liquid_stocks_db
       save_items(res$items, step = s, msg = "Step replaced.")
     })
 
+    # ---- Add the solution to Liquid stocks -------------------------------------
+    # The pH of the solution is that of its last pH step
+    stock_ph_spec <- reactive({
+      targets <- tail(items()$ph_targets[items()$type == "ph"], 1)
+      if (length(targets) == 0) NULL else parse_ph_targets(targets)
+    })
+
+    # Inputs have ids of their own for every recipe (see id_part())
+    stock_id <- function(what) paste0("stock_", what, "_", id_part(current_recipe()))
+
+    output$stock_choices <- renderUI({
+      h <- saved_header()
+      req(h)
+      ph <- stock_ph_spec()
+      forms <- recipe_stock_forms(recipes_db(), h$recipe, h$factor)
+      kept <- function(what, spec, default) {
+        v <- suppressWarnings(as.numeric(isolate(input[[stock_id(what)]])))
+        if (is.null(spec$error) && spec_allows(spec, v)) v else default
+      }
+      factors <- recipe_factors(h)
+      tagList(
+        fluidRow(
+          column(4, spec_value_input(session$ns(stock_id("factor")), "Concentration factor", factors,
+                                     kept("factor", factors, h$factor), "x")),
+          if (!is.null(ph)) {
+            column(4, spec_value_input(session$ns(stock_id("ph")), "pH", ph,
+              kept("ph", ph, if (is.null(ph$error)) default_ph(ph) else NA)))
+          },
+          column(4, tags$p(tags$strong("Solvent:"), h$solvent))
+        ),
+        if (length(forms) > 1) {
+          s <- forms$substance
+          radioButtons(session$ns(stock_id("form")), "Record as",
+            choices = setNames(c("substance", "recipe"), c(
+              paste0("stock of ", s$substance, " (concentration in ", s$units, ")"),
+              paste0(h$recipe, " (concentration in x)"))),
+            selected = isolate(input[[stock_id("form")]]) %||% "substance")
+        })
+    })
+
+    observeEvent(input$to_stocks_btn, {
+      h <- saved_header()
+      if (is.null(h)) return(fail("Select a recipe."))
+      # A single allowed value has no input; others must stay within the recipe
+      chosen <- function(what, spec, name, suffix = "") {
+        if (!is.null(spec$error)) return(list(error = spec$error))
+        if (spec$kind == "value") return(list(value = spec$values))
+        v <- suppressWarnings(as.numeric(input[[stock_id(what)]]))
+        if (!spec_allows(spec, v)) {
+          return(list(error = paste0(name, " must be ", describe_spec(spec, suffix), ".")))
+        }
+        list(value = v)
+      }
+      f <- chosen("factor", recipe_factors(h), "Factor", "x")
+      ph <- if (is.null(stock_ph_spec())) list(value = NA_real_) else
+        chosen("ph", stock_ph_spec(), "pH")
+      err <- f$error %||% ph$error
+      if (!is.null(err)) return(fail(err))
+
+      forms <- recipe_stock_forms(recipes_db(), h$recipe, f$value)
+      s <- forms[[input[[stock_id("form")]] %||% ""]] %||% forms[[1]]
+      res <- add_liquid_stock(liquid_stocks_db()$data, s$substance, s$conc, s$units,
+                              solvent = h$solvent, pH = ph$value, date = input$stock_date,
+                              comments = input$stock_comments)
+      if (!is.null(res$error)) return(fail(res$error))
+      new_db <- list(data = res$data, sheet_name = LIQUID_STOCKS_SHEET)
+      saved <- try(save_liquid_stocks_db(new_db, data_dir), silent = TRUE)
+      if (inherits(saved, "try-error")) {
+        return(fail(paste("Could not save liquid stocks file:", attr(saved, "condition")$message)))
+      }
+      liquid_stocks_db(new_db)
+      updateTextInput(session, "stock_comments", value = "")
+      showNotification(paste0(s$substance, ", ", format_value_unit(s$conc, s$units),
+                              " added to Liquid stocks."), type = "message", duration = 3)
+    })
+
     # Edit: copy the selected step into the form
     observeEvent(input$step_edit, {
       s <- selected_step()
@@ -561,6 +663,7 @@ recipe_editor_server <- function(id, recipes_db, substances_db, liquid_stocks_db
         updateNumericInput(session, "s_conc", value = it$conc)
         updateSelectInput(session, "s_units", selected = it$units)
         updateRadioButtons(session, "s_form", selected = it$form)
+        updateTextInput(session, "s_solutions", value = it$solutions)
         updateCheckboxInput(session, "s_scales", value = isTRUE(it$scales))
         updateTextInput(session, "s_note", value = it$text)
       } else if (it$type == "ph") {

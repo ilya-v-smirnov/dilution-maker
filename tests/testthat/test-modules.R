@@ -106,7 +106,8 @@ test_that("Databases tab adds and removes custom substances and saves the file",
                          buffer_recipes_db = a$buffer_recipes_db,
                          pipettes_db = a$pipettes_db, data_dir = a$data_dir), {
     session$setInputs(db_selector = "subst_custom", new_substance = "EDTA Na2", new_mw = 372.24,
-                      new_supplier = "Merck", new_purity = 97, new_cat = "E5134", add_btn = 1)
+                      new_supplier = "Merck", new_purity = 97, new_cat = "E5134",
+                      new_location = "shelf 3", add_btn = 1)
     expect_equal(sheet_labels(a$substances_db()[["Custom substances"]]), "EDTA Na2 Merck 97%")
 
     # duplicate (case-insensitive) and invalid purity are rejected
@@ -118,6 +119,11 @@ test_that("Databases tab adds and removes custom substances and saves the file",
     # saved to the (temporary) data folder
     on_disk <- load_substances_db(a$data_dir)[["Custom substances"]]
     expect_equal(on_disk$cat, "E5134")
+    expect_equal(on_disk$location, "shelf 3")
+
+    # location of an existing entry is changed in place
+    session$setInputs(loc_substance = "EDTA Na2 Merck 97%", loc_value = " room 12 ", loc_btn = 1)
+    expect_equal(load_substances_db(a$data_dir)[["Custom substances"]]$location, "room 12")
 
     session$setInputs(remove_substance = "EDTA Na2 Merck 97%", remove_btn = 1)
     expect_equal(nrow(a$substances_db()[["Custom substances"]]), 0)

@@ -133,7 +133,7 @@ mw_database_ui <- function(id) {
                          value = NA_real_, min = 0, step = 0.01)
           ),
 
-          # Optional supplier / purity / catalogue number (Custom substances)
+          # Optional supplier / purity / catalogue number / location (Custom substances)
           conditionalPanel(
             condition = is_subst_custom_js,
             textInput(ns("new_supplier"), "Supplier (optional)", placeholder = "e.g. Merck"),
@@ -143,6 +143,8 @@ mw_database_ui <- function(id) {
               column(6, textInput(ns("new_cat"), "Cat# (optional)",
                                   placeholder = "e.g. E5134"))
             ),
+            textInput(ns("new_location"), "Location (optional)",
+                      placeholder = "e.g. room 12, shelf 3"),
             tags$small(class = "text-muted d-block mb-2",
               "Empty purity is treated as 100%. The mass to weigh is corrected for purity.")
           ),
@@ -186,6 +188,17 @@ mw_database_ui <- function(id) {
 
           actionButton(ns("add_btn"), "Add Entry",
                        class = "btn-success", width = "100%")
+        )
+      ),
+
+      # Location of an existing entry, changed in place
+      conditionalPanel(
+        condition = is_subst_custom_js,
+        wellPanel(
+          h4("Change Location"),
+          selectInput(ns("loc_substance"), "Substance", choices = character(0)),
+          textInput(ns("loc_value"), "Location", placeholder = "e.g. room 12, shelf 3"),
+          actionButton(ns("loc_btn"), "Save Location", class = "btn-success", width = "100%")
         )
       ),
 
@@ -397,6 +410,21 @@ mw_database_server <- function(id, proteins_db, substances_db, stocks_db,
       TRUE
     }
 
+    # Save helper for one sheet of the proteins / substances databases
+    commit_mw <- function(info, db) {
+      ok <- try({
+        if (info$type == "substances") save_substances_db(db, data_dir, sheets = info$sheet)
+        else save_proteins_db(db, data_dir, sheets = info$sheet)
+      }, silent = TRUE)
+      if (inherits(ok, "try-error")) {
+        showNotification(paste("Could not save file:", attr(ok, "condition")$message),
+                         type = "error", duration = 6)
+        return(FALSE)
+      }
+      if (info$type == "substances") substances_db(db) else proteins_db(db)
+      TRUE
+    }
+
     # Save helper for the Liquid stocks database
     commit_liquid_stocks <- function(df) {
       new_db <- list(data = sort_liquid_stocks(df), sheet_name = LIQUID_STOCKS_SHEET)
@@ -576,7 +604,8 @@ mw_database_server <- function(id, proteins_db, substances_db, stocks_db,
         }
         new_row <- data.frame(substance = name, MW = as.numeric(mw_val),
                               supplier = supplier_val, purity = as.numeric(purity_val),
-                              cat = cat_val, stringsAsFactors = FALSE)
+                              cat = cat_val, location = trimws(input$new_location %||% ""),
+                              stringsAsFactors = FALSE)
       } else {
         if (nrow(df) > 0) {
           dup <- which(tolower(df$substance) == tolower(name))
@@ -598,28 +627,47 @@ mw_database_server <- function(id, proteins_db, substances_db, stocks_db,
       db[[info$sheet]] <- df
       db <- rebuild_mw_all(db)
 
-      ok <- try({
-        if (info$type == "substances") save_substances_db(db, data_dir, sheets = info$sheet)
-        else save_proteins_db(db, data_dir, sheets = info$sheet)
-      }, silent = TRUE)
-      if (inherits(ok, "try-error")) {
-        showNotification(paste("Could not save file:", attr(ok, "condition")$message),
-                         type = "error", duration = 6)
-        return()
-      }
-
-      if (info$type == "substances") substances_db(db) else proteins_db(db)
+      if (!commit_mw(info, db)) return()
 
       updateTextInput(session, "new_substance", value = "")
       updateNumericInput(session, "new_mw", value = NA_real_)
       if (has_extras) {
         updateTextInput(session, "new_supplier", value = "")
         updateTextInput(session, "new_cat", value = "")
+        updateTextInput(session, "new_location", value = "")
         updateNumericInput(session, "new_purity", value = NA_real_)
       }
 
       showNotification(paste0("Added '", new_label, "' to ", info$sheet, "."),
                        type = "message", duration = 2)
+    })
+
+    # ---- Location of an existing custom substance ----------------------------
+    observe({
+      labels <- get_substance_labels_from_sheet(substances_db(), "Custom substances")
+      s <- isolate(input$loc_substance)
+      if (is.null(s) || !s %in% labels) s <- if (length(labels) > 0) labels[1] else character(0)
+      updateSelectInput(session, "loc_substance", choices = labels, selected = s)
+    })
+
+    observe({
+      e <- lookup_substance_entry(substances_db(), "Custom substances", input$loc_substance)
+      updateTextInput(session, "loc_value", value = e$location %||% "")
+    })
+
+    observeEvent(input$loc_btn, {
+      db <- substances_db()
+      label <- input$loc_substance
+      idx <- match(label %||% "", sheet_labels(db[["Custom substances"]]))
+      if (is.na(idx)) {
+        showNotification("Select a substance.", type = "error", duration = 3)
+        return()
+      }
+      db[["Custom substances"]]$location[idx] <- trimws(input$loc_value %||% "")
+      if (commit_mw(list(type = "substances", sheet = "Custom substances"), db)) {
+        showNotification(paste0("Location of '", label, "' saved."), type = "message",
+                         duration = 2)
+      }
     })
 
     # ---- Remove entry ------------------------------------------------------
@@ -699,17 +747,7 @@ mw_database_server <- function(id, proteins_db, substances_db, stocks_db,
       db[[info$sheet]] <- df
       db <- rebuild_mw_all(db)
 
-      ok <- try({
-        if (info$type == "substances") save_substances_db(db, data_dir, sheets = info$sheet)
-        else save_proteins_db(db, data_dir, sheets = info$sheet)
-      }, silent = TRUE)
-      if (inherits(ok, "try-error")) {
-        showNotification(paste("Could not save file:", attr(ok, "condition")$message),
-                         type = "error", duration = 6)
-        return()
-      }
-
-      if (info$type == "substances") substances_db(db) else proteins_db(db)
+      if (!commit_mw(info, db)) return()
       showNotification(paste0("Removed '", target, "' from ", info$sheet, "."),
                        type = "message", duration = 2)
     })

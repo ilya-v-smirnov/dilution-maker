@@ -15,8 +15,9 @@ test_that("built-in recipes are the two Biacore buffers", {
   expect_equal(ep$substance[ep$type == "component"],
                c("HEPES", "NaCl", "EDTA disodium dihydrate", "Sodium azide", "Tween-20"))
   expect_equal(ep$conc[ep$type == "component"], c(10, 150, 3, 0.05, 0.05))
-  expect_equal(get_recipe_header(db, "HBS-EP+")$max_factor, 10)
-  expect_equal(get_recipe_header(db, "HBS-Ca")$max_factor, 1)
+  expect_equal(get_recipe_header(db, "HBS-EP+")$factors, "1; 10")
+  expect_equal(get_recipe_header(db, "HBS-EP+")$start_pct, 80)
+  expect_equal(get_recipe_header(db, "HBS-Ca")$factors, "1")
   expect_match(tail(get_recipe_items(db, "HBS-Ca")$text, 1), "Re-filter")
   expect_length(buffer_recipe_warnings(db, "HBS-EP+"), 0)
 })
@@ -106,6 +107,39 @@ test_that("steps are validated and described", {
   expect_equal(split_alternatives(" a ; ;b"), c("a", "b"))
 })
 
+test_that("stock solutions of a component are parsed and checked", {
+  expect_equal(parse_solutions("10 %w/v; 0,5 M"),
+               data.frame(conc = c(10, 0.5), units = c("% w/v", "M")))
+  expect_equal(nrow(parse_solutions("")), 0)
+  expect_match(parse_solutions("strong")$error, "Cannot read")
+  expect_match(parse_solutions("10")$error, "Cannot read")
+  item <- function(...) validate_recipe_item(recipe_item("component", "X", conc = 1, ...))
+  expect_null(item(units = "mM", solutions = "10% w/v"))
+  expect_match(item(units = "x", solutions = "10% w/v"), "cannot supply")
+  expect_match(item(units = "mM", form = "dry", solutions = "1 M"), "Dry only")
+  expect_match(recipe_item_label(get_recipe_items(builtin_db(), "HBS-Ca")[4, ]),
+               "0.05% w/v, or 10% w/v solution", fixed = TRUE)
+})
+
+test_that("older files get the 10% azide solution in the HBS buffers once", {
+  d <- local_data_dir()
+  db <- builtin_db()
+  db <- add_recipe(db, recipe_header("Other", "Biacore buffers"))$db
+  db <- set_recipe_items(db, "Other", recipe_item("component", "Sodium azide", conc = 0.05,
+                                                  units = "% w/v"))
+  path <- db_file_path(d, "buffer_recipes")
+  dir.create(dirname(path), recursive = TRUE)
+  old <- db$items[, setdiff(names(db$items), "solutions")]
+  openxlsx::write.xlsx(list(Groups = data.frame(group = db$groups), Recipes = db$recipes,
+                            Items = old), path)
+  loaded <- load_buffer_recipes_db(d)
+  expect_equal(loaded, db)                       # both HBS buffers, not the other recipe
+  # removed by the user: it stays removed
+  loaded$items$solutions <- ""
+  save_buffer_recipes_db(loaded, d)
+  expect_true(all(load_buffer_recipes_db(d)$items$solutions == ""))
+})
+
 test_that("steps can be inserted, replaced, moved and deleted", {
   it <- get_recipe_items(builtin_db(), "HBS-Ca")
   n <- nrow(it)
@@ -134,7 +168,8 @@ test_that("groups and recipes: add, rename, clone, delete", {
   expect_match(add_recipe(db, recipe_header("New", "Biacore buffers", volume = 0))$error,
                "volume")
   expect_match(add_recipe(db, recipe_header("New", "Biacore buffers", factor = 10,
-                                            max_factor = 5))$error, "maximum factor")
+                                            factors = "1-5"))$error, "not among")
+  expect_match(add_recipe(db, recipe_header("New", "Biacore buffers", start_pct = 0))$error, "%")
 
   db <- rename_recipe_group(db, "Biacore buffers", "SPR buffers")$db
   expect_equal(unique(db$recipes$group), "SPR buffers")
@@ -187,11 +222,12 @@ test_that("the recipe editor (Databases tab) edits recipes and saves the file", 
 
     # add a component before the qs step
     session$setInputs(step = "1", s_type = "component", s_substance = "FBS",
-                      s_alternatives = NULL, s_conc = 2, s_units = "% v/v", s_form = "liquid",
+                      s_alternatives = NULL, s_conc = 2, s_units = "% v/v", s_form = "liquid", s_solutions = "50% v/v",
                       s_scales = FALSE, s_note = "")
     session$setInputs(insert_step = 1)
     expect_equal(get_recipe_items(rdb(), "FACS buffer")$type, c("component", "qs"))
     expect_equal(get_recipe_items(rdb(), "FACS buffer")$substance[1], "FBS")
+    expect_equal(get_recipe_items(rdb(), "FACS buffer")$solutions[1], "50% v/v")
 
     # an action at the end, then moved up above 'bring to volume'
     session$setInputs(s_type = "action", s_action = "Filter (0.22 um)", append_step = 1)
@@ -206,11 +242,13 @@ test_that("the recipe editor (Databases tab) edits recipes and saves the file", 
     # details: rename and save; file on disk follows
     session$setInputs(h_name = "FACS buffer 2% FBS", h_group = "Flow cytometry buffers",
                       h_description = "", h_volume = 500, h_volume_units = "ml",
-                      h_factor = 1, h_max_factor = NA, h_solvent = "PBS",
+                      h_factor = 1, h_factors = "1-10", h_start_pct = 70, h_solvent = "PBS",
                       h_sterilization = "filter", h_storage = "4 \u00b0C", h_source = "",
                       h_notes = "", save_header = 1)
     on_disk <- load_buffer_recipes_db(a$data_dir)
     expect_equal(get_recipe_header(on_disk, "FACS buffer 2% FBS")$solvent, "PBS")
+    expect_equal(get_recipe_header(on_disk, "FACS buffer 2% FBS")$factors, "1-10")
+    expect_equal(get_recipe_header(on_disk, "FACS buffer 2% FBS")$start_pct, 70)
     expect_equal(get_recipe_items(on_disk, "FACS buffer 2% FBS")$substance[1], "FBS")
 
     # delete the step, then the recipe (after confirmation)
@@ -218,6 +256,51 @@ test_that("the recipe editor (Databases tab) edits recipes and saves the file", 
     expect_equal(get_recipe_items(rdb(), "FACS buffer 2% FBS")$type, "qs")
     session$setInputs(delete_recipe = 1, confirm_delete_recipe = 1)
     expect_false("FACS buffer 2% FBS" %in% rdb()$recipes$recipe)
+  })
+})
+
+test_that("the recipe editor adds the solution of a recipe to Liquid stocks", {
+  a <- module_args()
+  suppressMessages(init_data_files(a$data_dir))
+  db <- builtin_db()
+  db <- add_recipe(db, recipe_header("Azide stock", "Biacore buffers", factors = "0.5-1"))$db
+  db <- set_recipe_items(db, "Azide stock", rbind(
+    recipe_item("component", "Sodium azide", conc = 10, units = "% w/v"),
+    recipe_item("ph", ph_targets = "7.0-8.0"), recipe_item("qs")))
+  rdb <- reactiveVal(db)
+  testServer(recipe_editor_server,
+             args = list(recipes_db = rdb, substances_db = a$substances_db,
+                         liquid_stocks_db = a$liquid_stocks_db, data_dir = a$data_dir), {
+    set <- function(what, value) {
+      do.call(session$setInputs, setNames(list(value), stock_id(what)))
+    }
+    stocks <- function() load_liquid_stocks_db(a$data_dir)$data
+    session$setInputs(group = "Biacore buffers", recipe = "HBS-EP+", stock_date = "21.12.2026",
+                      stock_comments = "fridge 2")
+    set("factor", "10")
+    session$setInputs(to_stocks_btn = 1)
+    s <- stocks()
+    expect_equal(s$substance, "HBS-EP+")
+    expect_equal(c(s$conc, s$pH), c(10, 7.4))
+    expect_equal(c(s$units, s$solvent, s$date, s$comments),
+                 c("x", "Milli-Q water", "21.12.2026", "fridge 2"))
+    session$setInputs(to_stocks_btn = 2)                     # the same stock again: refused
+    expect_equal(nrow(stocks()), 1)
+
+    # a single component: a stock of the substance, within the limits of the recipe
+    session$setInputs(recipe = "Azide stock")
+    set("factor", 2)
+    set("ph", 7.5)
+    session$setInputs(to_stocks_btn = 3)
+    expect_equal(nrow(stocks()), 1)
+    set("factor", 0.5)
+    session$setInputs(to_stocks_btn = 4)
+    s <- stocks()[stocks()$substance == "Sodium azide", ]
+    expect_equal(c(s$conc, s$pH), c(5, 7.5))
+    expect_equal(s$units, "% w/v")
+    set("form", "recipe")
+    session$setInputs(to_stocks_btn = 5)
+    expect_true("Azide stock" %in% stocks()$substance)
   })
 })
 

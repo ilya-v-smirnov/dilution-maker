@@ -10,13 +10,19 @@
 # Item types:
 #   component  substance (+ acceptable alternatives, e.g. hydrates), conc,
 #              units, form (dry / liquid / both), scales with the
-#              concentration factor or not, optional note (text)
-#   ph         adjust pH: targets ("7.4", range "7.2-7.4", set "7.4; 8.0"),
-#              temperature, titrant
+#              concentration factor or not, optional note (text);
+#              `solutions`: stock solutions always offered besides the powder
+#              ("10% w/v"), also when they are not in Liquid stocks
+#   ph         adjust pH: targets, temperature, titrant
 #   qs         bring to the final volume with the recipe's solvent
 #   action     free text (filter, degas, add after autoclaving, ...)
 # A component whose substance is the name of another recipe is a nested
 # recipe (e.g. 10x PBS as a component).
+#
+# Allowed concentration factors (Recipes, `factors`) and pH targets (Items,
+# `ph_targets`) are written the same way: one value ("7.4"), a set to choose
+# from ("1; 10") or a range ("7.2-7.4", chosen in steps of 0.1); see
+# parse_value_spec().
 #
 # The functions below are pure: they take the database (or a table) and
 # return the updated one, or list(error = message). The UI saves the result.
@@ -31,6 +37,10 @@ COMPONENT_FORMS <- c("Dry or liquid stock" = "both", "Dry only" = "dry",
 STERILIZATION_CHOICES <- c("None" = "", "Filter (0.22 \u00b5m)" = "filter",
                            "Autoclave" = "autoclave")
 
+# Share of the final volume taken as solvent at the start; the rest is left
+# for liquid stocks, the pH titrant and bringing to volume
+DEFAULT_START_PCT <- 80
+
 # --- Empty tables ---------------------------------------------------------------
 
 empty_recipe_groups_df <- function() {
@@ -41,8 +51,8 @@ empty_recipes_df <- function() {
   data.frame(
     recipe = character(0), group = character(0), description = character(0),
     volume = numeric(0), volume_units = character(0),
-    factor = numeric(0), max_factor = numeric(0),
-    solvent = character(0), sterilization = character(0),
+    factor = numeric(0), factors = character(0),
+    solvent = character(0), start_pct = numeric(0), sterilization = character(0),
     storage = character(0), source = character(0), notes = character(0),
     stringsAsFactors = FALSE
   )
@@ -53,7 +63,7 @@ empty_recipe_items_df <- function() {
     recipe = character(0), position = numeric(0), type = character(0),
     substance = character(0), alternatives = character(0),
     conc = numeric(0), units = character(0), form = character(0),
-    scales = logical(0),
+    solutions = character(0), scales = logical(0),
     ph_targets = character(0), ph_temp = numeric(0), titrant = character(0),
     text = character(0),
     stringsAsFactors = FALSE
@@ -62,26 +72,28 @@ empty_recipe_items_df <- function() {
 
 #' One item row (fields not given are empty)
 recipe_item <- function(type, substance = "", alternatives = "", conc = NA_real_,
-                        units = "", form = "both", scales = TRUE,
+                        units = "", form = "both", solutions = "", scales = TRUE,
                         ph_targets = "", ph_temp = NA_real_, titrant = "",
                         text = "", recipe = "", position = NA_real_) {
   data.frame(recipe = recipe, position = position, type = type,
              substance = substance, alternatives = alternatives,
              conc = as.numeric(conc), units = units, form = form,
-             scales = as.logical(scales),
+             solutions = solutions, scales = as.logical(scales),
              ph_targets = ph_targets, ph_temp = as.numeric(ph_temp),
              titrant = titrant, text = text, stringsAsFactors = FALSE)
 }
 
 #' One recipe header row (fields not given take their defaults)
 recipe_header <- function(recipe, group, description = "", volume = 1,
-                          volume_units = "L", factor = 1, max_factor = NA_real_,
-                          solvent = "Milli-Q water", sterilization = "",
+                          volume_units = "L", factor = 1, factors = "",
+                          solvent = "Milli-Q water", start_pct = DEFAULT_START_PCT,
+                          sterilization = "",
                           storage = "", source = "", notes = "") {
   data.frame(recipe = recipe, group = group, description = description,
              volume = as.numeric(volume), volume_units = volume_units,
-             factor = as.numeric(factor), max_factor = as.numeric(max_factor),
-             solvent = solvent, sterilization = sterilization,
+             factor = as.numeric(factor), factors = factors,
+             solvent = solvent, start_pct = as.numeric(start_pct),
+             sterilization = sterilization,
              storage = storage, source = source, notes = notes,
              stringsAsFactors = FALSE)
 }
@@ -103,7 +115,8 @@ get_builtin_buffer_recipes <- function() {
                   text = "free acid"),
       recipe_item("component", "NaCl", conc = 150, units = "mM"),
       third,
-      recipe_item("component", "Sodium azide", conc = 0.05, units = "% w/v"),
+      recipe_item("component", "Sodium azide", conc = 0.05, units = "% w/v",
+                  solutions = "10% w/v"),
       recipe_item("ph", ph_targets = "7.4", titrant = "NaOH"),
       recipe_item("component", "Tween-20", conc = 0.05, units = "% v/v",
                   text = "P20"),
@@ -125,11 +138,11 @@ get_builtin_buffer_recipes <- function() {
     recipes = rbind(
       recipe_header("HBS-EP+", biacore,
                     description = "Biacore running buffer: HEPES-buffered saline, EDTA, P20",
-                    volume = 1, volume_units = "L", factor = 1, max_factor = 10,
+                    volume = 1, volume_units = "L", factor = 1, factors = "1; 10",
                     notes = paste("Prepare 1x or 10x solution.", tween_note)),
       recipe_header("HBS-Ca", biacore,
                     description = "Biacore running buffer with calcium (lectins)",
-                    volume = 1, volume_units = "L", factor = 1, max_factor = 1,
+                    volume = 1, volume_units = "L", factor = 1, factors = "1",
                     notes = paste("Prepare 1x only. 0.5-5 mM CaCl2 works for most lectins.",
                                   tween_note))
     ),
@@ -156,21 +169,51 @@ sort_buffer_recipes <- function(db) {
   db
 }
 
+#' Early files had a single `max_factor` instead of the list of allowed
+#' `factors`: the default and the maximum factor become the choices.
+migrate_max_factor <- function(recipes) {
+  if ("factors" %in% names(recipes) || !"max_factor" %in% names(recipes)) return(recipes)
+  top <- suppressWarnings(as.numeric(recipes$max_factor))
+  base <- suppressWarnings(as.numeric(recipes$factor %||% rep(1, nrow(recipes))))
+  base[is.na(base)] <- 1
+  recipes$factors <- vapply(seq_along(top), function(i) {
+    if (is.na(top[i])) return("")
+    paste(vapply(unique(c(base[i], top[i])), num_plain, character(1)), collapse = "; ")
+  }, character(1))
+  recipes
+}
+
+#' Files written before the `solutions` column: the HBS buffers offer sodium
+#' azide as a 10% solution too, as the built-in recipes do.
+migrate_azide_solution <- function(items) {
+  if ("solutions" %in% names(items)) return(items)
+  items$solutions <- rep("", nrow(items))
+  azide <- grepl("^HBS-", items$recipe) & tolower(trimws(items$substance)) == "sodium azide" &
+    !tolower(trimws(items$form)) %in% "dry"
+  items$solutions[azide %in% TRUE] <- "10% w/v"
+  items
+}
+
 #' Tidy a loaded database: types, defaults, unknown groups added, items of
 #' missing recipes dropped, positions renumbered 1..n per recipe.
 clean_buffer_recipes_db <- function(groups, recipes, items) {
   groups <- trimws(as.character(groups))
   groups <- unique(groups[!is.na(groups) & nzchar(groups)])
 
-  recipes <- conform_to_template(recipes, empty_recipes_df())
+  recipes <- conform_to_template(migrate_max_factor(recipes), empty_recipes_df())
   recipes <- recipes[nzchar(recipes$recipe), , drop = FALSE]
   recipes <- recipes[!duplicated(tolower(recipes$recipe)), , drop = FALSE]
   recipes$group[!nzchar(recipes$group)] <- "Ungrouped"
   recipes$volume_units <- ifelse(recipes$volume_units %in% VOLUME_UNITS,
                                  recipes$volume_units, "ml")
   recipes$factor[is.na(recipes$factor) | recipes$factor <= 0] <- 1
+  bad_pct <- is.na(recipes$start_pct) | recipes$start_pct <= 0 | recipes$start_pct > 100
+  recipes$start_pct[bad_pct] <- DEFAULT_START_PCT
   groups <- unique(c(groups, recipes$group))
 
+  if (all(c("recipe", "substance", "form") %in% names(items))) {
+    items <- migrate_azide_solution(items)
+  }
   scales_raw <- if ("scales" %in% names(items)) items$scales else NULL
   items <- conform_to_template(items, empty_recipe_items_df()[, setdiff(
     names(empty_recipe_items_df()), "scales")])
@@ -260,30 +303,87 @@ split_alternatives <- function(x) {
   parts[nzchar(parts)]
 }
 
-#' Parse pH targets: "7.4" (value), "7.2-7.4" (range, a tolerance) or
-#' "7.4; 8.0" (set: one value is chosen when the buffer is prepared).
+#' Stock solutions of a component: "10% w/v; 0.5 M" -> data frame of conc and
+#' units (canonical spelling), or list(error = message).
+parse_solutions <- function(x) {
+  parts <- split_alternatives(gsub(",", ".", x %||% "", fixed = TRUE))
+  re <- "^([0-9]*\\.?[0-9]+)\\s*([^0-9. ].*)$"
+  conc <- suppressWarnings(as.numeric(ifelse(grepl(re, parts), sub(re, "\\1", parts), NA)))
+  units <- canonical_solution_unit(sub(re, "\\2", parts))
+  bad <- is.na(conc) | conc <= 0 | !units %in% SOLUTION_CONC_UNITS
+  if (any(bad)) {
+    return(list(error = paste0("Cannot read stock solution '", parts[bad][1],
+                               "'. Write it like 10% w/v or 0.5 M.")))
+  }
+  unique(data.frame(conc = conc, units = units, stringsAsFactors = FALSE))
+}
+
+#' Can a stock in one unit supply a component in the other? Molar and mass
+#' concentrations are converted through the MW, others need the same kind.
+units_match_stock <- function(units, stock_units) {
+  kinds <- c(solution_conc(1, units)$kind, solution_conc(1, stock_units)$kind)
+  kinds[1] == kinds[2] || all(kinds %in% c("molar", "mass"))
+}
+
+#' Parse allowed values: "7.4" (one value), "7.4; 8.0" (a set: one of them
+#' is chosen when the buffer is prepared) or "7.2-7.4" (a range: any value
+#' inside it, offered in steps of 0.1). A decimal comma is accepted.
+#' @param what name of the quantity, used in error messages
 #' @return list(kind = "value"/"range"/"set", values = numeric) or
 #'   list(error = message)
-parse_ph_targets <- function(x) {
+parse_value_spec <- function(x, what) {
   x <- trimws(gsub(",", ".", x %||% ""))
-  if (!nzchar(x)) return(list(error = "pH target is required."))
-  kind <- if (grepl(";", x)) "set" else if (grepl("^[0-9.]+\\s*[-\u2013]\\s*[0-9.]+$", x)) "range" else "value"
+  if (is.na(x) || !nzchar(x)) return(list(error = paste(what, "is required.")))
+  range_re <- "^([0-9.]+)\\s*[-\u2013]\\s*([0-9.]+)$"
+  kind <- if (grepl(";", x)) "set" else if (grepl(range_re, x)) "range" else "value"
   parts <- switch(kind,
     set   = strsplit(x, ";", fixed = TRUE)[[1]],
-    range = strsplit(x, "\\s*[-\u2013]\\s*")[[1]],
+    range = c(sub(range_re, "\\1", x), sub(range_re, "\\2", x)),
     value = x)
   parts <- trimws(parts)
   vals <- suppressWarnings(as.numeric(parts[nzchar(parts)]))
   if (length(vals) == 0 || anyNA(vals)) {
-    return(list(error = paste0("Cannot read pH target '", x,
-                               "'. Use 7.4, a range 7.2-7.4 or a set 7.4; 8.0.")))
+    return(list(error = paste0("Cannot read ", what, " '", x,
+                               "'. Use one value (7.4), a range (7.2-7.4) or a set (7.4; 8.0).")))
   }
-  if (any(vals < 0 | vals > 14)) return(list(error = "pH must be between 0 and 14."))
   if (kind == "range" && vals[1] >= vals[2]) {
-    return(list(error = "A pH range goes from the lower to the higher value."))
+    return(list(error = paste(what, "range goes from the lower to the higher value.")))
   }
-  if (kind == "set" && length(vals) == 1) kind <- "value"
+  if (kind == "set") {
+    vals <- unique(vals)
+    if (length(vals) == 1) kind <- "value"
+  }
   list(kind = kind, values = vals)
+}
+
+parse_ph_targets <- function(x) {
+  spec <- parse_value_spec(x, "pH target")
+  if (is.null(spec$error) && any(spec$values > 14)) {
+    return(list(error = "pH must be between 0 and 14."))
+  }
+  spec
+}
+
+#' Allowed concentration factors of a recipe header (only the default
+#' factor when the list is empty).
+recipe_factors <- function(h) {
+  if (!nzchar(trimws(h$factors %||% ""))) return(list(kind = "value", values = h$factor))
+  spec <- parse_value_spec(h$factors, "allowed factor")
+  if (is.null(spec$error) && any(spec$values <= 0)) {
+    return(list(error = "Allowed factors must be positive numbers."))
+  }
+  spec
+}
+
+#' Is a value allowed by a parsed specification?
+spec_allows <- function(spec, value) {
+  if (length(value) != 1 || is.na(value)) return(FALSE)
+  eps <- 1e-9
+  if (spec$kind == "range") {
+    value >= spec$values[1] - eps && value <= spec$values[2] + eps
+  } else {
+    any(abs(spec$values - value) < eps)
+  }
 }
 
 #' One-line description of an item, used in the editor's step list.
@@ -295,6 +395,10 @@ recipe_item_label <- function(item) {
       name <- txt(item$substance)
       if (length(alts) > 0) name <- paste0(name, " (or ", paste(alts, collapse = ", "), ")")
       form <- c(both = "", dry = ", dry", liquid = ", liquid stock")[[item$form %||% "both"]]
+      if (nzchar(txt(item$solutions))) {
+        form <- paste0(form, ", ", if (item$form == "liquid") "" else "or ",
+                       txt(item$solutions), " solution")
+      }
       extra <- c(if (!isTRUE(item$scales)) "not scaled", txt(item$text))
       extra <- extra[nzchar(extra)]
       paste0(name, " \u2014 ", format_value_unit(item$conc, item$units), form,
@@ -323,6 +427,16 @@ validate_recipe_item <- function(item) {
     if (item$units %in% PERCENT_CONC_UNITS && item$conc > 100) {
       return("A percent concentration cannot exceed 100%.")
     }
+    sol <- parse_solutions(item$solutions)
+    if (!is.null(sol$error)) return(sol$error)
+    if (nrow(sol) > 0 && item$form == "dry") {
+      return("A 'Dry only' component cannot have stock solutions.")
+    }
+    for (u in sol$units) {
+      if (!units_match_stock(item$units, u)) {
+        return(paste0("A stock in ", u, " cannot supply a component in ", item$units, "."))
+      }
+    }
   }
   if (item$type == "ph") {
     p <- parse_ph_targets(item$ph_targets)
@@ -341,10 +455,30 @@ validate_recipe_header <- function(h) {
   if (is.na(h$volume) || h$volume <= 0) return("Default volume must be a positive number.")
   if (!h$volume_units %in% VOLUME_UNITS) return("Unknown volume unit.")
   if (is.na(h$factor) || h$factor <= 0) return("Default factor must be a positive number.")
-  if (!is.na(h$max_factor) && h$max_factor < h$factor) {
-    return("The maximum factor cannot be below the default factor.")
+  spec <- recipe_factors(h)
+  if (!is.null(spec$error)) return(spec$error)
+  if (!spec_allows(spec, h$factor)) return("The default factor is not among the allowed factors.")
+  if (is.na(h$start_pct) || h$start_pct <= 0 || h$start_pct > 100) {
+    return("The starting volume must be above 0 and at most 100% of the final volume.")
   }
   NULL
+}
+
+#' How a prepared recipe can be recorded in Liquid stocks: under its own name
+#' with the factor (10x PBS), and, when it has a single component, also as a
+#' stock of that substance (10% w/v sodium azide), which other recipes can
+#' then use for the substance. The substance form comes first.
+#' @return list of list(substance, conc, units), named "substance" / "recipe"
+recipe_stock_forms <- function(db, recipe, factor) {
+  out <- list(recipe = list(substance = recipe, conc = factor, units = "x"))
+  comp <- get_recipe_items(db, recipe)
+  comp <- comp[comp$type == "component", , drop = FALSE]
+  if (nrow(comp) == 1 && !comp$substance %in% db$recipes$recipe) {
+    conc <- comp$conc * if (isTRUE(comp$scales)) factor else 1
+    out <- c(list(substance = list(substance = comp$substance, conc = conc,
+                                   units = comp$units)), out)
+  }
+  out
 }
 
 #' Recipes a recipe uses as components, directly or through others.

@@ -22,6 +22,16 @@ init_data_files("data")
 APP_LOGO_CSS <- "
 .app-brand { display: inline-flex; align-items: center; gap: 0.5rem; }
 .app-logo  { height: 1.9rem; width: 1.9rem; }
+.buffer-source .form-group { margin-bottom: 0; }
+/* nine tabs in one row on laptop screens */
+@media (min-width: 1200px) and (max-width: 1700px) {
+  .navbar .navbar-nav { font-size: 0.88rem; }
+  .navbar .navbar-nav .nav-link { padding-left: 0.4rem; padding-right: 0.4rem; }
+  .navbar .navbar-brand { font-size: 1.1rem; margin-right: 0.5rem; }
+}
+@media (min-width: 1200px) and (max-width: 1430px) {
+  .navbar .navbar-nav .nav-link i { display: none; }
+}
 "
 
 # A function, so that every page load uses the current saved settings
@@ -74,19 +84,25 @@ ui <- function(req) {
       dilution_series_ui("dil_series", tab_defaults(settings, "series"), ask("series"))
     ),
 
-    # --- Tab 6: Saved Results (everything saved to memory; export) ---
+    # --- Tab 6: Buffers & Solutions (prepares recipes from the database) ---
+    tabPanel("Buffers & Solutions",
+      icon = icon("flask-vial"),
+      buffers_ui("buffers")
+    ),
+
+    # --- Tab 7: Saved Results (everything saved to memory; export) ---
     tabPanel("Saved Results",
       icon = icon("bookmark"),
       saved_recipes_ui("recipes")
     ),
 
-    # --- Tab 7: Databases (MW, stocks, liquid stocks, buffer recipes) ---
+    # --- Tab 8: Databases (MW, stocks, liquid stocks, buffer recipes) ---
     tabPanel("Databases",
       icon = icon("database"),
       mw_database_ui("mw_db")
     ),
 
-    # --- Tab 8: Settings (defaults kept between sessions) ---
+    # --- Tab 9: Settings (defaults kept between sessions) ---
     tabPanel("Settings",
       icon = icon("gear"),
       settings_ui("settings", settings)
@@ -130,6 +146,7 @@ server <- function(input, output, session) {
   dry_substance_server("dry_sub", memory, substances_db, defaults_of("dry"))
   dilution_series_server("dil_series", memory, pipettes_db,
                          defaults_of("series"), ask_precision("series"))
+  buffers_server("buffers", memory, buffer_recipes_db, substances_db, liquid_stocks_db)
   settings_server("settings", app_settings, pipettes_db, data_dir = "data")
   saved_recipes_server("recipes", memory, data_dir = "data")
   history_panel_server("history", memory)
