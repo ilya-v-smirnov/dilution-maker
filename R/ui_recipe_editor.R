@@ -1,183 +1,178 @@
 # ==============================================================================
-# ui_buffers.R
-# Buffers & Solutions tab. Sub-tab "Recipe library": groups, recipes and
-# their steps (components, pH adjustment, bringing to volume, actions).
+# ui_recipe_editor.R
+# Buffer recipes editor, shown in the Databases tab (section "Buffer
+# recipes"): recipe groups, the recipes of a group, recipe details and the
+# ordered steps (components, pH adjustment, bringing to volume, actions).
 # Every change is saved to data/private/buffer_recipes.xlsx at once, except
 # the recipe details form, which has its own Save button.
-# (The Prepare sub-tab comes in a later stage.)
+# The Buffers & Solutions tab only uses the recipes (prepares them).
 # ==============================================================================
 
-buffers_ui <- function(id) {
+recipe_editor_ui <- function(id) {
   ns <- NS(id)
-  tabsetPanel(id = ns("subtab"), type = "pills",
-    tabPanel("Recipe library", icon = icon("book"),
-      tags$div(class = "mt-3", recipe_library_ui(ns))
-    )
-  )
-}
-
-recipe_library_ui <- function(ns) {
   type_is <- function(t) paste0("input['", ns("s_type"), "'] == '", t, "'")
 
-  fluidRow(
-    # ----- Left: groups and recipes ------------------------------------------
-    column(4,
-      wellPanel(
-        h4("Group"),
-        selectInput(ns("group"), label = NULL, choices = character(0), width = "100%"),
-        fluidRow(class = "g-2",
-          column(8, textInput(ns("group_name"), label = NULL, placeholder = "Group name")),
-          column(4, actionButton(ns("create_group"), "Create", width = "100%"))
-        ),
-        fluidRow(class = "g-2",
-          column(6, actionButton(ns("rename_group"), "Rename",
-                                 class = "btn-sm btn-outline-primary", width = "100%")),
-          column(6, actionButton(ns("delete_group"), "Delete group",
-                                 class = "btn-sm btn-outline-danger", width = "100%"))
-        ),
-        tags$small(class = "text-muted d-block mt-2",
-          "Rename gives the selected group the name typed above.")
+  tagList(
+    # ----- Groups and recipes ------------------------------------------------
+    fluidRow(
+      column(5,
+        wellPanel(
+          h4("Recipe group"),
+          selectInput(ns("group"), label = NULL, choices = character(0), width = "100%"),
+          fluidRow(class = "g-2",
+            column(8, textInput(ns("group_name"), label = NULL, placeholder = "Group name")),
+            column(4, actionButton(ns("create_group"), "Create", width = "100%"))
+          ),
+          fluidRow(class = "g-2",
+            column(6, actionButton(ns("rename_group"), "Rename",
+                                   class = "btn-sm btn-outline-primary", width = "100%")),
+            column(6, actionButton(ns("delete_group"), "Delete group",
+                                   class = "btn-sm btn-outline-danger", width = "100%"))
+          ),
+          tags$small(class = "text-muted d-block mt-2",
+            "Rename gives the selected group the name typed above.")
+        )
       ),
-      wellPanel(
-        h4("Recipes"),
-        selectInput(ns("recipe"), label = NULL, choices = character(0),
-                    selectize = FALSE, size = 8, width = "100%"),
-        textInput(ns("recipe_name"), label = NULL,
-                  placeholder = "Name of a new recipe or copy"),
-        fluidRow(class = "g-2",
-          column(4, actionButton(ns("new_recipe"), "New", class = "btn-success", width = "100%")),
-          column(4, actionButton(ns("clone_recipe"), "Clone", width = "100%")),
-          column(4, actionButton(ns("delete_recipe"), "Delete", class = "btn-danger",
-                                 width = "100%"))
-        ),
-        tags$small(class = "text-muted d-block mt-2",
-          "New and Clone use the name typed above. To move a recipe to another ",
-          "group, change its group in the details and save.")
+      column(7,
+        wellPanel(
+          h4("Recipes"),
+          selectInput(ns("recipe"), label = NULL, choices = character(0),
+                      selectize = FALSE, size = 5, width = "100%"),
+          textInput(ns("recipe_name"), label = NULL,
+                    placeholder = "Name of a new recipe or copy"),
+          fluidRow(class = "g-2",
+            column(4, actionButton(ns("new_recipe"), "New", class = "btn-success", width = "100%")),
+            column(4, actionButton(ns("clone_recipe"), "Clone", width = "100%")),
+            column(4, actionButton(ns("delete_recipe"), "Delete", class = "btn-danger",
+                                   width = "100%"))
+          ),
+          tags$small(class = "text-muted d-block mt-2",
+            "New and Clone use the name typed above. To move a recipe to another ",
+            "group, change its group in the details and save.")
+        )
       )
     ),
 
-    # ----- Right: details and steps of the selected recipe ---------------------
-    column(8,
-      uiOutput(ns("no_recipe")),
-      tags$div(id = ns("recipe_panel"),
-        wellPanel(
-          h4("Recipe details"),
-          fluidRow(
-            column(6, textInput(ns("h_name"), "Name", width = "100%")),
-            column(6, selectInput(ns("h_group"), "Group", choices = character(0),
-                                  width = "100%"))
-          ),
-          textInput(ns("h_description"), "Description", width = "100%"),
-          fluidRow(
-            column(3, numericInput(ns("h_volume"), "Default volume", value = 1, min = 0)),
-            column(3, selectInput(ns("h_volume_units"), "\u00a0", choices = VOLUME_UNITS,
-                                  selected = "L")),
-            column(3, numericInput(ns("h_factor"), "Default factor, x", value = 1, min = 0)),
-            column(3, numericInput(ns("h_max_factor"), "Max factor, x", value = NA, min = 0))
-          ),
-          fluidRow(
-            column(6, textInput(ns("h_solvent"), "Solvent (bring to volume with)",
-                                width = "100%")),
-            column(6, selectInput(ns("h_sterilization"), "Sterilization",
-                                  choices = STERILIZATION_CHOICES, width = "100%"))
-          ),
-          fluidRow(
-            column(6, textInput(ns("h_storage"), "Storage", placeholder = "e.g. 4 \u00b0C, 1 month",
-                                width = "100%")),
-            column(6, textInput(ns("h_source"), "Source", placeholder = "protocol, paper, kit",
+    # ----- Details and steps of the selected recipe ----------------------------
+    uiOutput(ns("no_recipe")),
+    tags$div(id = ns("recipe_panel"),
+      wellPanel(
+        h4("Recipe details"),
+        fluidRow(
+          column(6, textInput(ns("h_name"), "Name", width = "100%")),
+          column(6, selectInput(ns("h_group"), "Group", choices = character(0),
                                 width = "100%"))
-          ),
-          textAreaInput(ns("h_notes"), "Notes", rows = 2, width = "100%"),
-          tags$div(class = "d-flex align-items-center gap-3",
-            actionButton(ns("save_header"), "Save details", class = "btn-success"),
-            uiOutput(ns("header_state"), inline = TRUE)
-          ),
-          tags$small(class = "text-muted d-block mt-2",
-            "Max factor: the strongest concentrate (e.g. 10 for a 10x stock) that ",
-            "can be prepared; empty = no limit.")
         ),
+        textInput(ns("h_description"), "Description", width = "100%"),
+        fluidRow(
+          column(3, numericInput(ns("h_volume"), "Default volume", value = 1, min = 0)),
+          column(3, selectInput(ns("h_volume_units"), "\u00a0", choices = VOLUME_UNITS,
+                                selected = "L")),
+          column(3, numericInput(ns("h_factor"), "Default factor, x", value = 1, min = 0)),
+          column(3, numericInput(ns("h_max_factor"), "Max factor, x", value = NA, min = 0))
+        ),
+        fluidRow(
+          column(6, textInput(ns("h_solvent"), "Solvent (bring to volume with)",
+                              width = "100%")),
+          column(6, selectInput(ns("h_sterilization"), "Sterilization",
+                                choices = STERILIZATION_CHOICES, width = "100%"))
+        ),
+        fluidRow(
+          column(6, textInput(ns("h_storage"), "Storage", placeholder = "e.g. 4 \u00b0C, 1 month",
+                              width = "100%")),
+          column(6, textInput(ns("h_source"), "Source", placeholder = "protocol, paper, kit",
+                              width = "100%"))
+        ),
+        textAreaInput(ns("h_notes"), "Notes", rows = 2, width = "100%"),
+        tags$div(class = "d-flex align-items-center gap-3",
+          actionButton(ns("save_header"), "Save details", class = "btn-success"),
+          uiOutput(ns("header_state"), inline = TRUE)
+        ),
+        tags$small(class = "text-muted d-block mt-2",
+          "Max factor: the strongest concentrate (e.g. 10 for a 10x stock) that ",
+          "can be prepared; empty = no limit.")
+      ),
 
-        wellPanel(
-          h4("Steps"),
-          uiOutput(ns("recipe_warnings")),
-          selectInput(ns("step"), label = NULL, choices = character(0),
-                      selectize = FALSE, size = 10, width = "100%"),
-          fluidRow(class = "g-2",
-            column(3, actionButton(ns("step_up"), "Up", icon = icon("arrow-up"), width = "100%")),
-            column(3, actionButton(ns("step_down"), "Down", icon = icon("arrow-down"),
-                                   width = "100%")),
-            column(3, actionButton(ns("step_edit"), "Edit", icon = icon("pen"), width = "100%")),
-            column(3, actionButton(ns("step_delete"), "Delete", icon = icon("trash"),
-                                   class = "btn-outline-danger", width = "100%"))
-          ),
-          tags$small(class = "text-muted d-block mt-2",
-            "Edit copies the selected step into the form below."),
-          hr(),
-          h5("Add or change a step"),
-          radioButtons(ns("s_type"), label = NULL, choices = RECIPE_ITEM_TYPES,
-                       inline = TRUE),
+      wellPanel(
+        h4("Steps"),
+        uiOutput(ns("recipe_warnings")),
+        selectInput(ns("step"), label = NULL, choices = character(0),
+                    selectize = FALSE, size = 10, width = "100%"),
+        fluidRow(class = "g-2",
+          column(3, actionButton(ns("step_up"), "Up", icon = icon("arrow-up"), width = "100%")),
+          column(3, actionButton(ns("step_down"), "Down", icon = icon("arrow-down"),
+                                 width = "100%")),
+          column(3, actionButton(ns("step_edit"), "Edit", icon = icon("pen"), width = "100%")),
+          column(3, actionButton(ns("step_delete"), "Delete", icon = icon("trash"),
+                                 class = "btn-outline-danger", width = "100%"))
+        ),
+        tags$small(class = "text-muted d-block mt-2",
+          "Edit copies the selected step into the form below."),
+        hr(),
+        h5("Add or change a step"),
+        radioButtons(ns("s_type"), label = NULL, choices = RECIPE_ITEM_TYPES,
+                     inline = TRUE),
 
-          conditionalPanel(condition = type_is("component"),
-            fluidRow(
-              column(6, selectizeInput(ns("s_substance"), "Substance", choices = character(0),
-                                       options = list(create = TRUE,
-                                                      placeholder = "Type or choose"),
-                                       width = "100%")),
-              column(6, selectizeInput(ns("s_alternatives"), "Alternatives (optional)",
-                                       choices = character(0), multiple = TRUE,
-                                       options = list(create = TRUE,
-                                                      placeholder = "e.g. other hydrates"),
-                                       width = "100%"))
-            ),
-            fluidRow(
-              column(4, numericInput(ns("s_conc"), "Concentration", value = NA, min = 0)),
-              column(3, selectInput(ns("s_units"), "\u00a0", choices = SOLUTION_CONC_UNITS,
-                                    selected = "mM")),
-              column(5, radioButtons(ns("s_form"), "Use", choices = COMPONENT_FORMS))
-            ),
-            fluidRow(
-              column(6, checkboxInput(ns("s_scales"), "Scales with the concentration factor",
-                                      value = TRUE)),
-              column(6, textInput(ns("s_note"), label = NULL,
-                                  placeholder = "Note (optional), e.g. free acid"))
-            ),
-            tags$small(class = "text-muted d-block mb-2",
-              "Substance names come from Dry substances, Liquid stocks and other ",
-              "recipes (a recipe as a component is a nested recipe). ",
-              "Untick 'Scales' for components that stay at 1x in a concentrate.")
+        conditionalPanel(condition = type_is("component"),
+          fluidRow(
+            column(6, selectizeInput(ns("s_substance"), "Substance", choices = character(0),
+                                     options = list(create = TRUE,
+                                                    placeholder = "Type or choose"),
+                                     width = "100%")),
+            column(6, selectizeInput(ns("s_alternatives"), "Alternatives (optional)",
+                                     choices = character(0), multiple = TRUE,
+                                     options = list(create = TRUE,
+                                                    placeholder = "e.g. other hydrates"),
+                                     width = "100%"))
           ),
-          conditionalPanel(condition = type_is("ph"),
-            fluidRow(
-              column(5, textInput(ns("s_ph_targets"), "Target pH",
-                                  placeholder = "7.4 or 7.2-7.4 or 7.4; 8.0")),
-              column(3, numericInput(ns("s_ph_temp"), "At \u00b0C (optional)", value = NA)),
-              column(4, textInput(ns("s_titrant"), "Titrant", placeholder = "e.g. NaOH"))
-            ),
-            tags$small(class = "text-muted d-block mb-2",
-              "A range (7.2-7.4) is a tolerance; a set (7.4; 8.0) lets you choose ",
-              "the value when preparing the buffer.")
+          fluidRow(
+            column(4, numericInput(ns("s_conc"), "Concentration", value = NA, min = 0)),
+            column(3, selectInput(ns("s_units"), "\u00a0", choices = SOLUTION_CONC_UNITS,
+                                  selected = "mM")),
+            column(5, radioButtons(ns("s_form"), "Use", choices = COMPONENT_FORMS))
           ),
-          conditionalPanel(condition = type_is("qs"),
-            textInput(ns("s_qs_note"), "Note (optional)", width = "100%"),
-            tags$small(class = "text-muted d-block mb-2",
-              "Uses the solvent from the recipe details.")
+          fluidRow(
+            column(6, checkboxInput(ns("s_scales"), "Scales with the concentration factor",
+                                    value = TRUE)),
+            column(6, textInput(ns("s_note"), label = NULL,
+                                placeholder = "Note (optional), e.g. free acid"))
           ),
-          conditionalPanel(condition = type_is("action"),
-            textAreaInput(ns("s_action"), "Action or note", rows = 2, width = "100%",
-                          placeholder = "e.g. Filter (0.22 \u00b5m); degas before use")
+          tags$small(class = "text-muted d-block mb-2",
+            "Substance names come from Dry substances, Liquid stocks and other ",
+            "recipes (a recipe as a component is a nested recipe). ",
+            "Untick 'Scales' for components that stay at 1x in a concentrate.")
+        ),
+        conditionalPanel(condition = type_is("ph"),
+          fluidRow(
+            column(5, textInput(ns("s_ph_targets"), "Target pH",
+                                placeholder = "7.4 or 7.2-7.4 or 7.4; 8.0")),
+            column(3, numericInput(ns("s_ph_temp"), "At \u00b0C (optional)", value = NA)),
+            column(4, textInput(ns("s_titrant"), "Titrant", placeholder = "e.g. NaOH"))
           ),
-          fluidRow(class = "g-2",
-            column(4, actionButton(ns("insert_step"), "Insert before selected",
-                                   icon = icon("plus"), class = "btn-success", width = "100%")),
-            column(4, actionButton(ns("append_step"), "Add at the end",
-                                   icon = icon("plus"), class = "btn-success", width = "100%")),
-            column(4, actionButton(ns("update_step"), "Replace selected",
-                                   icon = icon("rotate"), width = "100%"))
-          ),
-          tags$small(class = "text-muted d-block mt-2",
-            "Insert keeps the selected step selected, so components can be added ",
-            "one after another before 'Bring to the final volume'.")
-        )
+          tags$small(class = "text-muted d-block mb-2",
+            "A range (7.2-7.4) is a tolerance; a set (7.4; 8.0) lets you choose ",
+            "the value when preparing the buffer.")
+        ),
+        conditionalPanel(condition = type_is("qs"),
+          textInput(ns("s_qs_note"), "Note (optional)", width = "100%"),
+          tags$small(class = "text-muted d-block mb-2",
+            "Uses the solvent from the recipe details.")
+        ),
+        conditionalPanel(condition = type_is("action"),
+          textAreaInput(ns("s_action"), "Action or note", rows = 2, width = "100%",
+                        placeholder = "e.g. Filter (0.22 \u00b5m); degas before use")
+        ),
+        fluidRow(class = "g-2",
+          column(4, actionButton(ns("insert_step"), "Insert before selected",
+                                 icon = icon("plus"), class = "btn-success", width = "100%")),
+          column(4, actionButton(ns("append_step"), "Add at the end",
+                                 icon = icon("plus"), class = "btn-success", width = "100%")),
+          column(4, actionButton(ns("update_step"), "Replace selected",
+                                 icon = icon("rotate"), width = "100%"))
+        ),
+        tags$small(class = "text-muted d-block mt-2",
+          "Insert keeps the selected step selected, so components can be added ",
+          "one after another before 'Bring to the final volume'.")
       )
     )
   )
@@ -223,8 +218,8 @@ item_from_form <- function(input) {
     recipe_item("action", text = chr(input$s_action)))
 }
 
-buffers_server <- function(id, recipes_db, substances_db, liquid_stocks_db,
-                           data_dir = "data") {
+recipe_editor_server <- function(id, recipes_db, substances_db, liquid_stocks_db,
+                                 data_dir = "data") {
   moduleServer(id, function(input, output, session) {
 
     # Selections to apply after the next database update (set by handlers

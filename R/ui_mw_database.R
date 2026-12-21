@@ -2,8 +2,9 @@
 # ui_mw_database.R
 # Databases tab: left panel selector + add/remove forms,
 # right panel shows the currently selected database table.
-# Operates on five reactives: proteins_db, substances_db, stocks_db,
-# liquid_stocks_db, pipettes_db. Saves changes back to the corresponding xlsx files
+# Operates on six reactives: proteins_db, substances_db, stocks_db,
+# liquid_stocks_db, buffer_recipes_db, pipettes_db. Buffer recipes have
+# their own editor in the right panel (R/ui_recipe_editor.R). Saves changes back to the corresponding xlsx files
 # (only the edited database file is rewritten).
 # ==============================================================================
 
@@ -20,7 +21,8 @@ DB_SELECTOR_GROUPS <- list(
     "Available stocks"  = "stocks"
   ),
   "Solutions" = c(
-    "Liquid stocks"     = "liquid_stocks"
+    "Liquid stocks"     = "liquid_stocks",
+    "Buffer recipes"    = "buffer_recipes"
   ),
   "Equipment" = c(
     "Pipettes"          = "pipettes"
@@ -67,6 +69,8 @@ mw_database_ui <- function(id) {
   is_stocks_js     <- paste0(sel_js, " == 'stocks'")
   is_liquid_js     <- paste0(sel_js, " == 'liquid_stocks'")
   has_variants_js  <- paste0(is_stocks_js, " || ", is_liquid_js)
+  is_recipes_js    <- paste0(sel_js, " == 'buffer_recipes'")
+  not_recipes_js   <- paste0(sel_js, " != 'buffer_recipes'")
   is_pipettes_js   <- paste0(sel_js, " == 'pipettes'")
   not_pipettes_js  <- paste0(sel_js, " != 'pipettes'")
   is_mw_js         <- paste0(sel_js, " != 'stocks' && ", sel_js, " != 'pipettes' && ",
@@ -100,87 +104,89 @@ mw_database_ui <- function(id) {
         )
       ),
 
-      wellPanel(
-        h4("Add Entry"),
-        conditionalPanel(
-          condition = not_pipettes_js,
-          textInput(ns("new_substance"), "Substance name", placeholder = "e.g. NaCl")
-        ),
-
-        # Pipette-specific fields (all volumes in µl)
-        conditionalPanel(
-          condition = is_pipettes_js,
-          textInput(ns("new_pip_name"), "Pipette name", placeholder = "e.g. P20"),
-          fluidRow(
-            column(6, numericInput(ns("new_pip_min"), "Min volume (\u00b5l)",
-                                   value = NA_real_, min = 0, step = 0.1)),
-            column(6, numericInput(ns("new_pip_max"), "Max volume (\u00b5l)",
-                                   value = NA_real_, min = 0, step = 0.1))
+      conditionalPanel(condition = not_recipes_js,
+        wellPanel(
+          h4("Add Entry"),
+          conditionalPanel(
+            condition = not_pipettes_js,
+            textInput(ns("new_substance"), "Substance name", placeholder = "e.g. NaCl")
           ),
-          numericInput(ns("new_pip_inc"), "Increment (\u00b5l)",
-                       value = NA_real_, min = 0, step = 0.001)
-        ),
 
-        # MW field for protein/substance databases
-        conditionalPanel(
-          condition = is_mw_js,
-          numericInput(ns("new_mw"), "Molecular weight (Da)",
-                       value = NA_real_, min = 0, step = 0.01)
-        ),
-
-        # Optional supplier / purity / catalogue number (Custom substances)
-        conditionalPanel(
-          condition = is_subst_custom_js,
-          textInput(ns("new_supplier"), "Supplier (optional)", placeholder = "e.g. Merck"),
-          fluidRow(
-            column(6, numericInput(ns("new_purity"), "Purity, % (optional)",
-                                   value = NA_real_, min = 0, max = 100, step = 0.1)),
-            column(6, textInput(ns("new_cat"), "Cat# (optional)",
-                                placeholder = "e.g. E5134"))
+          # Pipette-specific fields (all volumes in µl)
+          conditionalPanel(
+            condition = is_pipettes_js,
+            textInput(ns("new_pip_name"), "Pipette name", placeholder = "e.g. P20"),
+            fluidRow(
+              column(6, numericInput(ns("new_pip_min"), "Min volume (\u00b5l)",
+                                     value = NA_real_, min = 0, step = 0.1)),
+              column(6, numericInput(ns("new_pip_max"), "Max volume (\u00b5l)",
+                                     value = NA_real_, min = 0, step = 0.1))
+            ),
+            numericInput(ns("new_pip_inc"), "Increment (\u00b5l)",
+                         value = NA_real_, min = 0, step = 0.001)
           ),
-          tags$small(class = "text-muted d-block mb-2",
-            "Empty purity is treated as 100%. The mass to weigh is corrected for purity.")
-        ),
 
-        # Stock-specific fields
-        conditionalPanel(
-          condition = is_stocks_js,
-          textInput(ns("new_date"), "Date", placeholder = "e.g. 12.10.2025"),
-          fluidRow(
-            column(8, numericInput(ns("new_conc"), "Concentration",
-                                   value = NA_real_, min = 0, step = 0.01)),
-            column(4, selectInput(ns("new_units"), "\u00a0",
-                                  choices = ALL_CONC_UNITS, selected = "mg/ml"))
+          # MW field for protein/substance databases
+          conditionalPanel(
+            condition = is_mw_js,
+            numericInput(ns("new_mw"), "Molecular weight (Da)",
+                         value = NA_real_, min = 0, step = 0.01)
           ),
-          textInput(ns("new_comments"), "Comments (optional)",
-                    placeholder = "e.g. AF647 DOL 1.67")
-        ),
 
-        # Liquid stock fields (reagent stock solutions made in the lab)
-        conditionalPanel(
-          condition = is_liquid_js,
-          fluidRow(
-            column(8, numericInput(ns("new_liq_conc"), "Concentration",
-                                   value = NA_real_, min = 0, step = 0.01)),
-            column(4, selectInput(ns("new_liq_units"), "\u00a0",
-                                  choices = SOLUTION_CONC_UNITS, selected = "M"))
+          # Optional supplier / purity / catalogue number (Custom substances)
+          conditionalPanel(
+            condition = is_subst_custom_js,
+            textInput(ns("new_supplier"), "Supplier (optional)", placeholder = "e.g. Merck"),
+            fluidRow(
+              column(6, numericInput(ns("new_purity"), "Purity, % (optional)",
+                                     value = NA_real_, min = 0, max = 100, step = 0.1)),
+              column(6, textInput(ns("new_cat"), "Cat# (optional)",
+                                  placeholder = "e.g. E5134"))
+            ),
+            tags$small(class = "text-muted d-block mb-2",
+              "Empty purity is treated as 100%. The mass to weigh is corrected for purity.")
           ),
-          fluidRow(
-            column(8, textInput(ns("new_liq_solvent"), "Solvent", value = "water",
-                                placeholder = "e.g. water, DMSO")),
-            column(4, numericInput(ns("new_liq_ph"), "pH (optional)",
-                                   value = NA_real_, min = 0, max = 14, step = 0.1))
-          ),
-          textInput(ns("new_liq_date"), "Date (optional)", placeholder = "e.g. 12.10.2025"),
-          textInput(ns("new_liq_comments"), "Comments (optional)",
-                    placeholder = "e.g. fridge 2, shelf B"),
-          tags$small(class = "text-muted d-block mb-2",
-            "Use the substance name as in Dry substances, so that buffer recipes ",
-            "can offer this stock instead of weighing.")
-        ),
 
-        actionButton(ns("add_btn"), "Add Entry",
-                     class = "btn-success", width = "100%")
+          # Stock-specific fields
+          conditionalPanel(
+            condition = is_stocks_js,
+            textInput(ns("new_date"), "Date", placeholder = "e.g. 12.10.2025"),
+            fluidRow(
+              column(8, numericInput(ns("new_conc"), "Concentration",
+                                     value = NA_real_, min = 0, step = 0.01)),
+              column(4, selectInput(ns("new_units"), "\u00a0",
+                                    choices = ALL_CONC_UNITS, selected = "mg/ml"))
+            ),
+            textInput(ns("new_comments"), "Comments (optional)",
+                      placeholder = "e.g. AF647 DOL 1.67")
+          ),
+
+          # Liquid stock fields (reagent stock solutions made in the lab)
+          conditionalPanel(
+            condition = is_liquid_js,
+            fluidRow(
+              column(8, numericInput(ns("new_liq_conc"), "Concentration",
+                                     value = NA_real_, min = 0, step = 0.01)),
+              column(4, selectInput(ns("new_liq_units"), "\u00a0",
+                                    choices = SOLUTION_CONC_UNITS, selected = "M"))
+            ),
+            fluidRow(
+              column(8, textInput(ns("new_liq_solvent"), "Solvent", value = "water",
+                                  placeholder = "e.g. water, DMSO")),
+              column(4, numericInput(ns("new_liq_ph"), "pH (optional)",
+                                     value = NA_real_, min = 0, max = 14, step = 0.1))
+            ),
+            textInput(ns("new_liq_date"), "Date (optional)", placeholder = "e.g. 12.10.2025"),
+            textInput(ns("new_liq_comments"), "Comments (optional)",
+                      placeholder = "e.g. fridge 2, shelf B"),
+            tags$small(class = "text-muted d-block mb-2",
+              "Use the substance name as in Dry substances, so that buffer recipes ",
+              "can offer this stock instead of weighing.")
+          ),
+
+          actionButton(ns("add_btn"), "Add Entry",
+                       class = "btn-success", width = "100%")
+        )
       ),
 
       # Enable / disable pipettes without deleting them (saved to the file)
@@ -196,35 +202,47 @@ mw_database_ui <- function(id) {
         )
       ),
 
-      wellPanel(
-        h4("Remove Entry"),
-        selectInput(ns("remove_substance"),
-                    label = textOutput(ns("remove_label"), inline = TRUE),
-                    choices = character(0)),
-        # Variant selector for stocks (multiple variants per substance)
-        conditionalPanel(
-          condition = has_variants_js,
-          selectInput(ns("remove_variant"), "Variant",
-                      choices = character(0))
-        ),
-        actionButton(ns("remove_btn"), "Remove Entry",
-                     class = "btn-danger", width = "100%")
+      conditionalPanel(condition = not_recipes_js,
+        wellPanel(
+          h4("Remove Entry"),
+          selectInput(ns("remove_substance"),
+                      label = textOutput(ns("remove_label"), inline = TRUE),
+                      choices = character(0)),
+          # Variant selector for stocks (multiple variants per substance)
+          conditionalPanel(
+            condition = has_variants_js,
+            selectInput(ns("remove_variant"), "Variant",
+                        choices = character(0))
+          ),
+          actionButton(ns("remove_btn"), "Remove Entry",
+                       class = "btn-danger", width = "100%")
+        )
       )
     ),
 
     # ----- Right panel: current table ---------------------------------------
     column(8,
-      wellPanel(
-        h3(textOutput(ns("current_db_title"))),
-        tableOutput(ns("current_db_table"))
+      conditionalPanel(condition = not_recipes_js,
+        wellPanel(
+          h3(textOutput(ns("current_db_title"))),
+          tableOutput(ns("current_db_table"))
+        )
+      ),
+      # Buffer recipes: groups, recipes, details and steps
+      conditionalPanel(condition = is_recipes_js,
+        recipe_editor_ui(ns("recipes"))
       )
     )
   )
 }
 
 mw_database_server <- function(id, proteins_db, substances_db, stocks_db,
-                               liquid_stocks_db, pipettes_db, data_dir = "data") {
+                               liquid_stocks_db, buffer_recipes_db, pipettes_db,
+                               data_dir = "data") {
   moduleServer(id, function(input, output, session) {
+
+    recipe_editor_server("recipes", buffer_recipes_db, substances_db, liquid_stocks_db,
+                         data_dir = data_dir)
 
     # Map the selector value to (type, sheet) pair
     db_info <- reactive({
@@ -235,6 +253,7 @@ mw_database_server <- function(id, proteins_db, substances_db, stocks_db,
         "prot_custom"  = list(type = "proteins",   sheet = "Custom proteins"),
         "stocks"       = list(type = "stocks",     sheet = "Available stocks"),
         "liquid_stocks" = list(type = "liquid_stocks", sheet = LIQUID_STOCKS_SHEET),
+        "buffer_recipes" = list(type = "buffer_recipes", sheet = "Buffer recipes"),
         "pipettes"     = list(type = "pipettes",   sheet = "Pipettes"),
         list(type = "substances", sheet = "Common substances")
       )
@@ -274,6 +293,8 @@ mw_database_server <- function(id, proteins_db, substances_db, stocks_db,
         df[, setdiff(names(df), "group"), drop = FALSE]
       } else if (info$type == "liquid_stocks") {
         liquid_stocks_db()$data
+      } else if (info$type == "buffer_recipes") {
+        NULL                        # shown by the recipe editor instead
       } else {
         stocks_db()$data
       }

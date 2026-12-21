@@ -74,25 +74,19 @@ ui <- function(req) {
       dilution_series_ui("dil_series", tab_defaults(settings, "series"), ask("series"))
     ),
 
-    # --- Tab 6: Buffers & Solutions (recipe library; R/ui_buffers.R) ---
-    tabPanel("Buffers & Solutions",
-      icon = icon("flask-vial"),
-      buffers_ui("buffers")
-    ),
-
-    # --- Tab 7: Saved Results (everything saved to memory; export) ---
+    # --- Tab 6: Saved Results (everything saved to memory; export) ---
     tabPanel("Saved Results",
       icon = icon("bookmark"),
       saved_recipes_ui("recipes")
     ),
 
-    # --- Tab 8: Databases (MW, stocks, liquid stocks; R/ui_mw_database.R) ---
+    # --- Tab 7: Databases (MW, stocks, liquid stocks, buffer recipes) ---
     tabPanel("Databases",
       icon = icon("database"),
       mw_database_ui("mw_db")
     ),
 
-    # --- Tab 9: Settings (defaults kept between sessions) ---
+    # --- Tab 8: Settings (defaults kept between sessions) ---
     tabPanel("Settings",
       icon = icon("gear"),
       settings_ui("settings", settings)
@@ -136,13 +130,11 @@ server <- function(input, output, session) {
   dry_substance_server("dry_sub", memory, substances_db, defaults_of("dry"))
   dilution_series_server("dil_series", memory, pipettes_db,
                          defaults_of("series"), ask_precision("series"))
-  buffers_server("buffers", buffer_recipes_db, substances_db, liquid_stocks_db,
-                 data_dir = "data")
   settings_server("settings", app_settings, pipettes_db, data_dir = "data")
   saved_recipes_server("recipes", memory, data_dir = "data")
   history_panel_server("history", memory)
   mw_database_server("mw_db", proteins_db, substances_db, stocks_db, liquid_stocks_db,
-                     pipettes_db, data_dir = "data")
+                     buffer_recipes_db, pipettes_db, data_dir = "data")
 }
 
 # ==============================================================================

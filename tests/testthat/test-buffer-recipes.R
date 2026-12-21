@@ -167,11 +167,11 @@ test_that("groups and recipes: add, rename, clone, delete", {
   expect_equal(db$groups, "Stocks")
 })
 
-test_that("Recipe library edits recipes and saves the file", {
+test_that("the recipe editor (Databases tab) edits recipes and saves the file", {
   a <- module_args()
   suppressMessages(init_data_files(a$data_dir))
   rdb <- reactiveVal(load_buffer_recipes_db(a$data_dir))
-  testServer(buffers_server,
+  testServer(recipe_editor_server,
              args = list(recipes_db = rdb, substances_db = a$substances_db,
                          liquid_stocks_db = a$liquid_stocks_db, data_dir = a$data_dir), {
     session$setInputs(group = "Biacore buffers", recipe = "HBS-Ca")
@@ -218,5 +218,21 @@ test_that("Recipe library edits recipes and saves the file", {
     expect_equal(get_recipe_items(rdb(), "FACS buffer 2% FBS")$type, "qs")
     session$setInputs(delete_recipe = 1, confirm_delete_recipe = 1)
     expect_false("FACS buffer 2% FBS" %in% rdb()$recipes$recipe)
+  })
+})
+
+test_that("the Databases tab shows the recipe editor for Buffer recipes", {
+  html <- as.character(mw_database_ui("db"))
+  expect_match(html, "buffer_recipes", fixed = TRUE)
+  expect_match(html, "db-recipes-recipe", fixed = TRUE)
+  a <- module_args()
+  testServer(mw_database_server,
+             args = list(proteins_db = a$proteins_db, substances_db = a$substances_db,
+                         stocks_db = a$stocks_db, liquid_stocks_db = a$liquid_stocks_db,
+                         buffer_recipes_db = a$buffer_recipes_db,
+                         pipettes_db = a$pipettes_db, data_dir = a$data_dir), {
+    session$setInputs(db_selector = "buffer_recipes")
+    expect_null(current_df())
+    expect_equal(db_info()$type, "buffer_recipes")
   })
 })

@@ -148,12 +148,13 @@ tab then starts with that precision without asking.
 
 ![Volume precision dialog with separate settings for stock and diluent](docs/screenshots/precision.png)
 
-### Buffers & Solutions
+### Buffer recipes
 
 Recipes of buffers and other multi-component solutions, kept in user-made
-groups (e.g. *Biacore buffers*, *Flow cytometry buffers*). The **Recipe
-library** sub-tab edits them: create, rename or delete groups; create, clone
-or delete recipes; and build the ordered list of steps of each recipe:
+groups (e.g. *Biacore buffers*, *Flow cytometry buffers*). They are written
+and edited in the **Databases** tab (section *Buffer recipes*): create,
+rename or delete groups; create, clone or delete recipes; and build the
+ordered list of steps of each recipe:
 
 - **Component**: substance (names come from Dry substances, Liquid stocks and
   other recipes; another recipe makes a nested recipe), acceptable
@@ -217,8 +218,8 @@ is opened.
 
 ### Databases
 
-Molecular weights, available stocks, liquid stocks and pipettes are edited
-inside the app (**Databases** tab) and saved to Excel files (see
+Molecular weights, available stocks, liquid stocks, buffer recipes and
+pipettes are edited inside the app (**Databases** tab) and saved to Excel files (see
 [Databases](#databases)).
 
 ![Pipette database showing the working group, volume ranges, increments and enabled pipettes](docs/screenshots/databases.png)
