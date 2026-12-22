@@ -5,12 +5,16 @@ builtin_db <- function() {
   clean_buffer_recipes_db(b$groups, b$recipes, b$items)
 }
 
-# Without the Cell culture group
-biacore_db <- function() delete_recipe_group(builtin_db(), "Cell culture")$db
+# Without the groups other than Biacore buffers
+biacore_only <- function(db) {
+  for (g in c("Cell culture", "Western Blotting")) db <- delete_recipe_group(db, g)$db
+  db
+}
+biacore_db <- function() biacore_only(builtin_db())
 
 test_that("built-in recipes: the Biacore buffers", {
   db <- builtin_db()
-  expect_equal(db$groups, c("Biacore buffers", "Cell culture"))
+  expect_equal(db$groups, c("Biacore buffers", "Cell culture", "Western Blotting"))
   expect_equal(recipe_names(db, "Biacore buffers"), 
                c("HBS-Ca", "HBS-EP+", "MES coupling buffer", "Sodium acetate buffer"))
   ep <- get_recipe_items(db, "HBS-EP+")
@@ -50,7 +54,8 @@ test_that("the recipes file is created with the built-in recipes and round-trips
   re <- add_recipe_group(re, "Empty group")$db
   save_buffer_recipes_db(re, d)
   expect_equal(load_buffer_recipes_db(d)$groups,
-               c("Biacore buffers", "Cell culture", "Flow cytometry buffers", "Empty group"))
+               c("Biacore buffers", "Cell culture", "Western Blotting", "Flow cytometry buffers",
+                 "Empty group"))
 })
 
 test_that("built-in recipes: the Cell culture group", {
@@ -84,14 +89,15 @@ test_that("an existing file receives new built-in recipes once", {
   old$Items$ph_default <- NULL
   openxlsx::write.xlsx(old, path)
   loaded <- load_buffer_recipes_db(d)
-  expect_equal(loaded$groups, c("Biacore buffers", "My buffers", "Cell culture"))
+  expect_equal(loaded$groups, c("Biacore buffers", "My buffers", "Cell culture", "Western Blotting"))
   expect_equal(loaded$recipes$recipe,
                c("HBS-EP+", "MES coupling buffer", "Sodium acetate buffer", "facs buffer",
-                 "3.4% PFA", "Glycine wash buffer"))
+                 "3.4% PFA", "Glycine wash buffer", "100 mM Sodium pyrophosphate stock",
+                 "200 mM Sodium orthovanadate stock"))
   expect_equal(get_recipe_header(loaded, "facs buffer")$volume, 500)
   expect_equal(get_recipe_items(loaded, "3.4% PFA"), get_recipe_items(db, "3.4% PFA"))
   # deleted by the user: they do not come back
-  save_buffer_recipes_db(delete_recipe_group(loaded, "Cell culture")$db, d)
+  save_buffer_recipes_db(biacore_only(loaded), d)
   expect_equal(load_buffer_recipes_db(d)$recipes$recipe,
                c("HBS-EP+", "MES coupling buffer", "Sodium acetate buffer", "facs buffer"))
 })
@@ -188,7 +194,7 @@ test_that("older files get the 10% azide solution in the HBS buffers once", {
   openxlsx::write.xlsx(list(Groups = data.frame(group = db$groups), Recipes = db$recipes,
                             Items = old), path)
   loaded <- load_buffer_recipes_db(d)
-  loaded <- delete_recipe_group(loaded, "Cell culture")$db
+  loaded <- biacore_only(loaded)
   expect_equal(loaded, db)                       # both HBS buffers, not the other recipe
   # removed by the user: it stays removed
   loaded$items$solutions <- ""

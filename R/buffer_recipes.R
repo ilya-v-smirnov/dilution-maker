@@ -118,7 +118,8 @@ empty_buffer_recipes_db <- function() {
 
 #' All built-in recipes: list(groups, recipes, items)
 get_builtin_buffer_recipes <- function() {
-  sets <- list(builtin_biacore_recipes(), builtin_cell_culture_recipes())
+  sets <- list(builtin_biacore_recipes(), builtin_cell_culture_recipes(),
+               builtin_western_blotting_recipes())
   list(groups = vapply(sets, function(s) s$groups, character(1)),
        recipes = do.call(rbind, lapply(sets, function(s) s$recipes)),
        items = do.call(rbind, lapply(sets, function(s) s$items)))
@@ -142,6 +143,14 @@ add_new_builtin_recipes <- function(db, received) {
     db <- set_recipe_items(db, h$recipe, b$items[b$items$recipe == h$recipe, , drop = FALSE])
   }
   db
+}
+
+#' Steps of a built-in recipe: items in order, numbered
+builtin_steps <- function(recipe, ...) {
+  it <- rbind(...)
+  it$recipe <- recipe
+  it$position <- seq_len(nrow(it))
+  it
 }
 
 #' Biacore: running buffers HBS-EP(+) and HBS-Ca, pH 7.4; sodium acetate and
@@ -174,13 +183,10 @@ builtin_biacore_recipes <- function() {
   ca$position <- seq_len(nrow(ca))
 
   coupling_items <- function(recipe, substance, ph, titrant, note = "") {
-    it <- rbind(recipe_item("component", substance, conc = 10, units = "mM", form = "dry",
-                            text = note),
-                recipe_item("ph", ph_targets = ph, titrant = titrant),
-                recipe_item("qs"))
-    it$recipe <- recipe
-    it$position <- seq_len(nrow(it))
-    it
+    builtin_steps(recipe,
+      recipe_item("component", substance, conc = 10, units = "mM", form = "dry", text = note),
+      recipe_item("ph", ph_targets = ph, titrant = titrant),
+      recipe_item("qs"))
   }
   acetate <- coupling_items("Sodium acetate buffer", "Sodium acetate", "4.0; 4.5; 5.0; 5.5",
                             "acetic acid or NaOH")
@@ -218,15 +224,9 @@ builtin_biacore_recipes <- function() {
 #' Cell culture: glycine (acid) wash, FACS buffer, paraformaldehyde fixative
 builtin_cell_culture_recipes <- function() {
   group <- "Cell culture"
-  steps <- function(recipe, ...) {
-    it <- rbind(...)
-    it$recipe <- recipe
-    it$position <- seq_len(nrow(it))
-    it
-  }
   action <- function(text) recipe_item("action", text = text)
 
-  glycine <- steps("Glycine wash buffer",
+  glycine <- builtin_steps("Glycine wash buffer",
     recipe_item("component", "Glycine", conc = 100, units = "mM", form = "dry",
                 text = "free base"),
     recipe_item("component", "NaCl", conc = 150, units = "mM", form = "dry"),
@@ -234,7 +234,7 @@ builtin_cell_culture_recipes <- function() {
                 titrant = "HCl, adding the last 10% dropwise"),
     recipe_item("qs", text = "then re-check the pH"))
 
-  facs <- steps("FACS buffer",
+  facs <- builtin_steps("FACS buffer",
     recipe_item("component", "BSA", conc = 0.5, units = "% w/v", form = "dry"),
     recipe_item("component", "EDTA", conc = 2, units = "mM", form = "liquid",
                 solutions = "0.5 M", text = "stock pH 8.0"),
@@ -243,7 +243,7 @@ builtin_cell_culture_recipes <- function() {
     recipe_item("qs"))
 
   # 1 M NaOH and 1 M HCl: 0.75 ml of each per litre
-  pfa <- steps("3.4% PFA",
+  pfa <- builtin_steps("3.4% PFA",
     recipe_item("component", "Paraformaldehyde", conc = 3.4, units = "% w/v", form = "dry",
                 text = "into a suitable glass beaker"),
     recipe_item("start", text = "and a magnetic stir bar"),
@@ -278,6 +278,67 @@ builtin_cell_culture_recipes <- function() {
                     volume = 50, volume_units = "ml", factors = "1", start_pct = 75)
     ),
     items = rbind(glycine, facs, pfa)
+  )
+}
+
+#' Western blotting: phosphatase inhibitor stocks
+builtin_western_blotting_recipes <- function() {
+  group <- "Western Blotting"
+  action <- function(text) recipe_item("action", text = text)
+  vanadate_name <- "200 mM Sodium orthovanadate stock"
+  pyrophosphate_name <- "100 mM Sodium pyrophosphate stock"
+
+  vanadate <- builtin_steps(vanadate_name,
+    recipe_item("start", text = "to a heat-resistant glass beaker or flask"),
+    recipe_item("component", "Sodium orthovanadate", conc = 200, units = "mM", form = "dry"),
+    recipe_item("ph", ph_targets = "10.0", titrant = "NaOH solution"),
+    action("Heat the solution to boiling while mixing periodically"),
+    action(paste("Continue boiling until the solution becomes translucent and essentially",
+                 "colourless")),
+    action(paste("Remove the solution from heat and allow it to cool completely to room",
+                 "temperature")),
+    action("Measure the pH and readjust to pH 10.0 with NaOH or HCl, as required"),
+    action(paste("If the solution remains orange or develops orange colour after cooling, repeat",
+                 "the boiling, cooling and pH adjustment until it remains translucent and the pH",
+                 "is stable at 10.0")),
+    action("Transfer the cooled solution to a graduated cylinder or volumetric flask"),
+    recipe_item("qs"))
+
+  pyrophosphate <- builtin_steps(pyrophosphate_name,
+    recipe_item("start", text = "to a clean beaker with a magnetic stir bar"),
+    recipe_item("component", "Sodium pyrophosphate decahydrate", conc = 100, units = "mM",
+                form = "dry", text = "tetrabasic, added gradually while stirring"),
+    action(paste("Stir at room temperature until the powder has dissolved completely and the",
+                 "solution is clear")),
+    recipe_item("ph", ph_targets = "7.6",
+                titrant = paste("1 M HCl, added dropwise while stirring",
+                                "(7.60 \u00b1 0.05, measured at room temperature)")),
+    action(paste("Transfer the solution quantitatively to a volumetric flask or graduated vessel",
+                 "of the final volume")),
+    action(paste("Rinse the preparation vessel with a small volume of Milli-Q water and transfer",
+                 "the rinse to the solution")),
+    recipe_item("qs"),
+    action("Mix thoroughly by inversion or gentle stirring"),
+    action("If required, filter the solution (0.22 \u00b5m)"),
+    action("Dispense 1.5 ml aliquots into sterile 2 ml polypropylene tubes"),
+    action(paste("Label each tube with \"100 mM Na\u2084P\u2082O\u2087, pH 7.6\" and the",
+                 "preparation date")))
+
+  list(
+    groups = group,
+    recipes = rbind(
+      recipe_header(vanadate_name, group,
+                    description = "Activated sodium orthovanadate, pH 10.0",
+                    volume = 100, volume_units = "ml", factors = "1",
+                    solvent = "ultrapure water"),
+      recipe_header(pyrophosphate_name, group,
+                    description = "Sodium pyrophosphate, pH 7.6, in 1.5 ml aliquots",
+                    volume = 50, volume_units = "ml", factors = "1", start_pct = 75,
+                    storage = "aliquots at -20 \u00b0C",
+                    notes = paste("50 ml give up to 33 aliquots of 1.5 ml; about 0.5 ml remain",
+                                  "before handling or filtration losses."))
+    ),
+    items = rbind(vanadate, pyrophosphate)
   )
 }
 

@@ -255,6 +255,8 @@ Recipes that come with the app:
 | Cell culture | Glycine wash buffer | 100 mM glycine, 150 mM NaCl, pH 1.5–3.5 (default 2.0) |
 | | FACS buffer | DPBS without Ca/Mg, 0.5% BSA, 2 mM EDTA, 0.05% sodium azide |
 | | 3.4% PFA | paraformaldehyde in 1x PBS, pH 7.1–7.2, for cell fixation |
+| Western Blotting | 200 mM Sodium orthovanadate stock | activated by boiling, pH 10.0 |
+| | 100 mM Sodium pyrophosphate stock | pH 7.6, stored as 1.5 ml aliquots |
 
 Recipes added in a new version of the app also appear in an existing recipe
 file, once: your own recipes with the same name are kept, and a built-in

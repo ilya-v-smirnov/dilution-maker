@@ -164,6 +164,26 @@ test_that("the Biacore coupling buffers give the masses of the lab sheet", {
   expect_match(prep("MES coupling buffer", ph = list("2" = 4.5))$errors, "5 or 5.5 or 6")
 })
 
+test_that("the Western Blotting stocks give the masses of the lab protocols", {
+  prep <- function(r, volume) {
+    prepare_buffer(test_dbs(), r, volume, "ml", use_purity = FALSE,
+                   manual_mw = c("Sodium orthovanadate" = 183.91,
+                                 "Sodium pyrophosphate decahydrate" = 446.06))
+  }
+  r <- prep("200 mM Sodium orthovanadate stock", 100)
+  expect_equal(r$technical_metadata$consumption$amount[1], 3.678, tolerance = 1e-4)
+  expect_equal(r$input_parameters$ph, "10")
+  expect_equal(unlist(r$steps)[1],
+               "Add 80 ml ultrapure water to a heat-resistant glass beaker or flask")
+  expect_equal(tail(unlist(r$steps), 1), "Bring to 100 ml with ultrapure water")
+  expect_length(r$warnings, 0)
+
+  r <- prep("100 mM Sodium pyrophosphate stock", 50)
+  expect_equal(r$technical_metadata$consumption$amount[1], 2.230, tolerance = 1e-3)
+  expect_equal(r$technical_metadata$start_volume_L, 0.0375)          # 35-40 ml
+  expect_match(r$instruction_text, "Storage: aliquots at -20", fixed = TRUE)
+})
+
 test_that("the Cell culture recipes give the amounts of the lab protocols", {
   dbs <- test_dbs()
   dbs$liquid_stocks$data <- add_liquid_stock(dbs$liquid_stocks$data, "NaOH", 5, "M", "water")$data
