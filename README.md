@@ -250,6 +250,8 @@ Recipes that come with the app:
 | Group | Recipe | Composition |
 |---|---|---|
 | Biacore buffers | HBS-EP+, HBS-Ca | HEPES-buffered saline with EDTA or CaCl<sub>2</sub>, pH 7.4 |
+| | Sodium acetate buffer | 10 mM sodium acetate, pH 4.0, 4.5, 5.0 or 5.5; prepared as 100x or 1x |
+| | MES coupling buffer | 10 mM MES, pH 5.0, 5.5 or 6.0; prepared as 100x or 1x |
 | Cell culture | Glycine wash buffer | 100 mM glycine, 150 mM NaCl, pH 1.5–3.5 (default 2.0) |
 | | FACS buffer | DPBS without Ca/Mg, 0.5% BSA, 2 mM EDTA, 0.05% sodium azide |
 | | 3.4% PFA | paraformaldehyde in 1x PBS, pH 7.1–7.2, for cell fixation |

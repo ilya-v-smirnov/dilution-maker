@@ -8,10 +8,11 @@ builtin_db <- function() {
 # Without the Cell culture group
 biacore_db <- function() delete_recipe_group(builtin_db(), "Cell culture")$db
 
-test_that("built-in recipes: the two Biacore buffers", {
+test_that("built-in recipes: the Biacore buffers", {
   db <- builtin_db()
   expect_equal(db$groups, c("Biacore buffers", "Cell culture"))
-  expect_equal(recipe_names(db, "Biacore buffers"), c("HBS-Ca", "HBS-EP+"))
+  expect_equal(recipe_names(db, "Biacore buffers"), 
+               c("HBS-Ca", "HBS-EP+", "MES coupling buffer", "Sodium acetate buffer"))
   ep <- get_recipe_items(db, "HBS-EP+")
   expect_equal(ep$type, c("component", "component", "component", "component", "ph",
                           "component", "qs"))
@@ -85,12 +86,14 @@ test_that("an existing file receives new built-in recipes once", {
   loaded <- load_buffer_recipes_db(d)
   expect_equal(loaded$groups, c("Biacore buffers", "My buffers", "Cell culture"))
   expect_equal(loaded$recipes$recipe,
-               c("HBS-EP+", "facs buffer", "3.4% PFA", "Glycine wash buffer"))
+               c("HBS-EP+", "MES coupling buffer", "Sodium acetate buffer", "facs buffer",
+                 "3.4% PFA", "Glycine wash buffer"))
   expect_equal(get_recipe_header(loaded, "facs buffer")$volume, 500)
   expect_equal(get_recipe_items(loaded, "3.4% PFA"), get_recipe_items(db, "3.4% PFA"))
   # deleted by the user: they do not come back
   save_buffer_recipes_db(delete_recipe_group(loaded, "Cell culture")$db, d)
-  expect_equal(load_buffer_recipes_db(d)$recipes$recipe, c("HBS-EP+", "facs buffer"))
+  expect_equal(load_buffer_recipes_db(d)$recipes$recipe,
+               c("HBS-EP+", "MES coupling buffer", "Sodium acetate buffer", "facs buffer"))
 })
 
 test_that("a hand-edited file is tidied on loading", {

@@ -147,6 +147,23 @@ test_that("the HBS buffers offer sodium azide as powder or 10% solution", {
   expect_match(src[[1]]$label, "10% w/v, water")
 })
 
+test_that("the Biacore coupling buffers give the masses of the lab sheet", {
+  prep <- function(r, ...) {
+    prepare_buffer(test_dbs(), r, 100, "ml", use_purity = FALSE,
+                   manual_mw = c("Sodium acetate" = 82.03, MES = 195.2), ...)
+  }
+  # 100 x 10 mM = 1 M; 0.1 L * 82.03 and 0.1 L * 195.2
+  acetate <- prep("Sodium acetate buffer")
+  mes <- prep("MES coupling buffer")
+  expect_equal(acetate$input_parameters$factor, 100)
+  expect_equal(acetate$technical_metadata$consumption$amount[1], 8.203)
+  expect_equal(mes$technical_metadata$consumption$amount[1], 19.52)
+  expect_equal(unname(amounts_of(prep("MES coupling buffer", factor = 1))[1]), "195 mg")
+  expect_equal(prep("Sodium acetate buffer", ph = list("2" = 5.5))$input_parameters$ph, "5.5")
+  expect_match(prep("Sodium acetate buffer", ph = list("2" = 6))$errors, "4 or 4.5 or 5 or 5.5")
+  expect_match(prep("MES coupling buffer", ph = list("2" = 4.5))$errors, "5 or 5.5 or 6")
+})
+
 test_that("the Cell culture recipes give the amounts of the lab protocols", {
   dbs <- test_dbs()
   dbs$liquid_stocks$data <- add_liquid_stock(dbs$liquid_stocks$data, "NaOH", 5, "M", "water")$data

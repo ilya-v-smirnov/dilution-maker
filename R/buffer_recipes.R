@@ -144,7 +144,8 @@ add_new_builtin_recipes <- function(db, received) {
   db
 }
 
-#' Biacore running buffers: HBS-EP(+) and HBS-Ca, pH 7.4
+#' Biacore: running buffers HBS-EP(+) and HBS-Ca, pH 7.4; sodium acetate and
+#' MES coupling buffers, prepared as 100x
 builtin_biacore_recipes <- function() {
   biacore <- "Biacore buffers"
   tween_note <- "HBS-EP: 0.005% Tween-20 / HBS-EP+: 0.05% Tween-20."
@@ -172,6 +173,21 @@ builtin_biacore_recipes <- function() {
   ep$position <- seq_len(nrow(ep))
   ca$position <- seq_len(nrow(ca))
 
+  coupling_items <- function(recipe, substance, ph, titrant, note = "") {
+    it <- rbind(recipe_item("component", substance, conc = 10, units = "mM", form = "dry",
+                            text = note),
+                recipe_item("ph", ph_targets = ph, titrant = titrant),
+                recipe_item("qs"))
+    it$recipe <- recipe
+    it$position <- seq_len(nrow(it))
+    it
+  }
+  acetate <- coupling_items("Sodium acetate buffer", "Sodium acetate", "4.0; 4.5; 5.0; 5.5",
+                            "acetic acid or NaOH")
+  # MES free acid is more acidic than the targets: NaOH, HCl only to go back
+  mes <- coupling_items("MES coupling buffer", "MES", "5.0; 5.5; 6.0",
+                        "NaOH (HCl if overshot)", note = "free acid")
+
   list(
     groups = biacore,
     recipes = rbind(
@@ -183,9 +199,19 @@ builtin_biacore_recipes <- function() {
                     description = "Biacore running buffer with calcium (lectins)",
                     volume = 1, volume_units = "L", factor = 1, factors = "1",
                     notes = paste("Prepare 1x only. 0.5-5 mM CaCl2 works for most lectins.",
-                                  tween_note))
+                                  tween_note)),
+      # Less water at the start: the 100x concentrates take a lot of titrant
+      # (about 33 ml glacial acetic acid per 100 ml of 1 M acetate at pH 4.0)
+      recipe_header("Sodium acetate buffer", biacore,
+                    description = "Coupling buffer: 10 mM sodium acetate, pH 4.0-5.5",
+                    volume = 100, volume_units = "ml", factor = 100, factors = "1; 100",
+                    start_pct = 50),
+      recipe_header("MES coupling buffer", biacore,
+                    description = "Coupling buffer: 10 mM MES, pH 5.0-6.0",
+                    volume = 100, volume_units = "ml", factor = 100, factors = "1; 100",
+                    start_pct = 70)
     ),
-    items = rbind(ep, ca)
+    items = rbind(ep, ca, acetate, mes)
   )
 }
 
