@@ -45,7 +45,9 @@ buffers_ui <- function(id) {
         h4("Preparation Instruction"),
         uiOutput(ns("errors_ui")),
         uiOutput(ns("warnings_ui")),
-        verbatimTextOutput(ns("instruction_text")),
+        # Long procedure steps wrap instead of running off the page
+        tagAppendAttributes(verbatimTextOutput(ns("instruction_text")),
+                            style = "white-space: pre-wrap;"),
         hr(),
         actionButton(ns("save_btn"), "Save to Memory", class = "btn-success")
       ),
