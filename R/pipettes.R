@@ -322,6 +322,19 @@ recipe_text <- function(r, show_pipettes = TRUE) {
   text
 }
 
+#' Instruction text as HTML for a <pre>: the text of recipe_text() with the
+#' key parts of the first line in bold, for results that name them in
+#' `instruction_header` (list of parallel vectors `text` and `bold`)
+recipe_text_html <- function(r, show_pipettes = TRUE) {
+  text <- recipe_text(r, show_pipettes)
+  h <- r$instruction_header
+  if (is.null(h)) return(HTML(htmltools::htmlEscape(text)))
+  parts <- htmltools::htmlEscape(h$text)
+  rest <- substring(text, nchar(paste(h$text, collapse = "")) + 1)
+  HTML(paste0(paste(ifelse(h$bold, paste0("<strong>", parts, "</strong>"), parts), collapse = ""),
+              htmltools::htmlEscape(rest)))
+}
+
 #' Compact, storable description of precision settings (for metadata)
 precision_summary <- function(precision) {
   if (is.null(precision)) precision <- default_precision()

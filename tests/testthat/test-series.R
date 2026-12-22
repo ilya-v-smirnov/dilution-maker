@@ -120,10 +120,10 @@ test_that("Multi-Step and Dry Substance tabs calculate series", {
     session$setInputs(mw_source = "manual", substance_manual = "NaCl", mw_manual = 58.44,
                       purity_manual = NA, target_val = "1, 0.5", target_unit = "M",
                       final_vol = "100, 50", final_vol_unit = "ml", solvent = "Water")
-    blocks <- strsplit(output$instruction_text, "\n\n", fixed = TRUE)[[1]]
+    blocks <- strsplit(as.character(output$instruction_text$html), "\n\n", fixed = TRUE)[[1]]
     expect_length(blocks, 4)
-    expect_match(blocks[1], "Weigh 5.84 g NaCl", fixed = TRUE)
-    expect_match(blocks[4], "Weigh 1.46 g NaCl", fixed = TRUE)
+    expect_match(blocks[1], "5.84 g + 100 ml Water", fixed = TRUE)
+    expect_match(blocks[4], "1.46 g + 50 ml Water", fixed = TRUE)
     session$setInputs(save_btn = 1)
     expect_length(a$memory()$dry_substance, 4)
   })

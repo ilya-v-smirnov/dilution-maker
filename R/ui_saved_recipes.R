@@ -203,7 +203,7 @@ saved_recipes_server <- function(id, memory, data_dir = "data") {
             fluidRow(
               column(9,
                 tags$pre(style = "white-space: pre-wrap; background: #f8f9fa; padding: 10px;",
-                  recipe_text(r, show_pip)
+                  recipe_text_html(r, show_pip)
                 )
               ),
               column(3,
@@ -535,6 +535,7 @@ export_word_document <- function(memory, filepath, show_pipettes = TRUE,
     font.size = 12,
     bold = TRUE
   )
+  fp_first_line_plain <- officer::fp_text(font.family = "Calibri", font.size = 12)
 
   for (scenario in names(memory)) {
     recipes <- memory[[scenario]]
@@ -572,10 +573,13 @@ export_word_document <- function(memory, filepath, show_pipettes = TRUE,
         }
 
         if (!first_done) {
-          # First non-empty line of the recipe → bold
-          doc <- officer::body_add_fpar(doc,
-            officer::fpar(officer::ftext(line, fp_first_line))
-          )
+          # First non-empty line of the recipe → bold (only its key parts
+          # when the recipe says which ones)
+          h <- r$instruction_header %||% list(text = line, bold = TRUE)
+          runs <- Map(function(txt, bold) {
+            officer::ftext(txt, if (bold) fp_first_line else fp_first_line_plain)
+          }, h$text, h$bold, USE.NAMES = FALSE)
+          doc <- officer::body_add_fpar(doc, do.call(officer::fpar, runs))
           first_done <- TRUE
         } else if (grepl("\\| DF:", line, fixed = FALSE)) {
           # Dilution line → Calibri Light 14pt
@@ -689,6 +693,7 @@ export_scenario_excel <- function(memory, scenario, filepath, show_pipettes = TR
       base$Supplier <- ip$supplier %||% ""
       base$Purity_pct <- ip$purity %||% NA_real_
       base$Cat <- ip$cat %||% ""
+      base$Location <- ip$location %||% ""
       base$MW <- ip$mw
       base$Mass_g <- tm$mass_g
       base$Mass_100pct_g <- tm$mass_pure_g %||% tm$mass_g

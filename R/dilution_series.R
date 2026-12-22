@@ -49,7 +49,9 @@ series_stock_info <- function(r) {
   if (is.null(info)) stop("This result cannot be used as the stock of a series.")
 
   norm <- normalize_concentration(ip$target_concentration, ip$target_unit)
-  first_line <- strsplit(r$instruction_text %||% "", "\n", fixed = TRUE)[[1]][1]
+  # Name of an unnamed solution
+  first_line <- if (identical(r$scenario_type, "dry_substance")) "substance"
+                else strsplit(r$instruction_text %||% "", "\n", fixed = TRUE)[[1]][1]
   c(info, list(
     conc_val = ip$target_concentration,
     unit = ip$target_unit,

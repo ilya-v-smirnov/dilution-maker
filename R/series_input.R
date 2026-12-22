@@ -114,6 +114,12 @@ series_instruction_text <- function(results, show_pipettes = FALSE) {
   paste(texts, collapse = "\n\n")
 }
 
+#' series_instruction_text() as HTML for a <pre> (see recipe_text_html())
+series_instruction_html <- function(results, show_pipettes = FALSE) {
+  HTML(paste(vapply(results, recipe_text_html, character(1), show_pipettes = show_pipettes),
+             collapse = "\n\n"))
+}
+
 #' Warnings of one recipe or a whole series
 series_warnings <- function(results, labels) {
   group_series_messages(lapply(results, function(r) r$warnings), labels)

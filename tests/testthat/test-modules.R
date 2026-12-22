@@ -78,19 +78,28 @@ test_that("Dry Substance tab applies purity for custom and manual entries", {
   a <- module_args()
   db <- isolate(a$substances_db())
   db[["Custom substances"]] <- data.frame(substance = "EDTA Na2", MW = 372.24, supplier = "Merck",
-                                          purity = 99, cat = "E5134", stringsAsFactors = FALSE)
+                                          purity = 99, cat = "E5134", location = "shelf 3",
+                                          stringsAsFactors = FALSE)
   a$substances_db(rebuild_mw_all(db))
   testServer(dry_substance_server, args = list(memory = a$memory, mw_db = a$substances_db), {
     session$setInputs(mw_source = "Custom substances", substance_db = "EDTA Na2 Merck 99%",
                       target_val = 0.5, target_unit = "M", final_vol = 100, final_vol_unit = "ml",
                       solvent = "Water")
-    expect_match(output$instruction_text,
-                 "Weigh 18.8 g EDTA Na2 Merck 99% (purity-corrected; 18.6 g at 100%)", fixed = TRUE)
+    html <- as.character(output$instruction_text$html)
+    expect_match(html, "<strong>EDTA Na2</strong> [MW: 372.24] \u2192 <strong>0.5 M</strong>:",
+                 fixed = TRUE)
+    expect_match(html, "18.8 g + 100 ml Water", fixed = TRUE)
+    expect_match(html, "Merck | cat# E5134 | purity 99% | shelf 3", fixed = TRUE)
+    # Details name the location of a custom substance
+    expect_match(output$details_table, "<td> Location </td> <td> shelf 3 </td>", fixed = TRUE)
 
     # manual entry: 100 mM NaCl, 100 ml, 99% -> 584.4 mg / 0.99 = 590 mg
     session$setInputs(mw_source = "manual", substance_manual = "NaCl", mw_manual = 58.44,
                       purity_manual = 99, target_val = 100, target_unit = "mM")
-    expect_match(output$instruction_text, "Weigh 590 mg NaCl 99%", fixed = TRUE)
+    html <- as.character(output$instruction_text$html)
+    expect_match(html, "590 mg + 100 ml Water", fixed = TRUE)
+    expect_match(html, "purity 99%", fixed = TRUE)
+    expect_false(grepl("Location", output$details_table))
     session$setInputs(purity_manual = 120)                          # invalid -> no result
     expect_error(output$instruction_text)
     session$setInputs(purity_manual = NA, save_btn = 1)

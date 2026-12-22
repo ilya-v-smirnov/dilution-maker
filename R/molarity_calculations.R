@@ -156,6 +156,21 @@ calculate_mw_based_preparation <- function(substance, mw, mw_source,
   result
 }
 
+# Line between the calculation and the description of the jar
+JAR_SEPARATOR <- strrep("-", 49)
+
+#' Description of the jar to take, e.g.
+#' "Merck | cat# E5134 | purity 99% | shelf 3"; empty parts are skipped
+jar_line <- function(supplier = "", cat = "", purity = NA_real_, location = "") {
+  parts <- c(
+    supplier,
+    if (nzchar(cat)) paste0("cat# ", cat),
+    if (!is.na(purity)) paste0("purity ", format_purity(purity)),
+    location
+  )
+  paste(parts[nzchar(parts)], collapse = " | ")
+}
+
 #' Calculate mass needed to prepare solution from dry substance
 #'
 #' The weighed mass is corrected for purity: mass = mass_at_100% / (purity/100).
@@ -171,7 +186,8 @@ calculate_mw_based_preparation <- function(substance, mw, mw_source,
 #' @param purity Purity in percent (0 < purity <= 100), NA = 100%
 #' @param supplier Supplier name (optional)
 #' @param cat Catalogue number (optional)
-#' @param label Full display label used in the "Weigh" line
+#' @param location Where the jar is kept (optional)
+#' @param label Full display label used in the reagent consumption
 #'   (defaults to substance + supplier + purity)
 #' @return Structured result object
 calculate_dry_substance <- function(substance, mw,
@@ -181,11 +197,13 @@ calculate_dry_substance <- function(substance, mw,
                                     purity = NA_real_,
                                     supplier = "",
                                     cat = "",
+                                    location = "",
                                     label = NULL) {
 
   purity <- if (is.null(purity) || length(purity) == 0) NA_real_ else as.numeric(purity)
   supplier <- if (is.null(supplier) || is.na(supplier)) "" else trimws(supplier)
   cat <- if (is.null(cat) || is.na(cat)) "" else trimws(cat)
+  location <- if (is.null(location) || is.na(location)) "" else trimws(location)
   purity_err <- validate_purity(purity)
   if (!is.null(purity_err)) stop(purity_err)
   purity_used <- if (is.na(purity)) 100 else purity
@@ -219,15 +237,18 @@ calculate_dry_substance <- function(substance, mw,
   if (is.null(label) || !nzchar(label)) {
     label <- if (nzchar(substance)) substance_label(substance, supplier, purity) else "substance"
   }
-  purity_note <- if (purity_used < 100) {
-    paste0(" (purity-corrected; ", format_mass(mass_pure_g), " at 100%)")
-  } else ""
 
-  instruction <- paste0(
-    target_fmt, " ", short_name, " in ", solvent, "\n",
-    "Weigh ", mass_fmt, " ", label, purity_note, "\n",
-    "Dissolve in ", vol_fmt, " ", solvent
+  # Substance [MW] -> target, then what to mix, then which jar to take
+  header <- list(
+    text = c(short_name, paste0(" [MW: ", num_plain(mw), "] \u2192 "), target_fmt, ":"),
+    bold = c(TRUE, FALSE, TRUE, FALSE)
   )
+  jar <- jar_line(supplier, cat, purity, location)
+  instruction <- paste(c(
+    paste(header$text, collapse = ""),
+    paste0(mass_fmt, " + ", vol_fmt, " ", solvent),
+    if (nzchar(jar)) c(JAR_SEPARATOR, jar)
+  ), collapse = "\n")
 
   warnings <- character(0)
   if (mass_g < 1e-6) {
@@ -249,12 +270,14 @@ calculate_dry_substance <- function(substance, mw,
     scenario_type = "dry_substance",
     solution_name = substance,
     instruction_text = instruction,
+    instruction_header = header,
     input_parameters = list(
       substance = substance,
       substance_label = label,
       supplier = supplier,
       purity = purity,
       cat = cat,
+      location = location,
       mw = mw,
       target_concentration = target_val,
       target_unit = target_unit,
