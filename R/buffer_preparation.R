@@ -136,7 +136,17 @@ component_sources <- function(item, dbs, mode = "reagents") {
           substance = name, mw = NA_real_, purity = NA_real_)
     }
   }
-  c(out, given)
+  out <- c(out, given)
+  if (item$form == "liquid" && length(out) > 1) {
+    # The stock the recipe is written for (1 M NaOH) before other ones (5 M)
+    sol <- parse_solutions(item$solutions)
+    as_written <- vapply(out, function(s) {
+      s$type == "stock" && s$substance == main && is.null(sol$error) &&
+        any(sol$conc == s$conc & sol$units == s$units)
+    }, logical(1))
+    out <- c(out[as_written], out[!as_written])
+  }
+  out
 }
 
 #' Stock solutions named by the recipe itself (item$solutions), offered even
@@ -324,9 +334,10 @@ format_amount <- function(kind, amount) {
 
 # --- The whole recipe ---------------------------------------------------------------
 
-#' Default pH of a specification: the only or first value, or the middle of a
-#' range (to 0.1).
-default_ph <- function(spec) {
+#' Default pH of a specification: the recipe's own default (`preferred`) when
+#' it has one, else the only or first value, or the middle of a range (to 0.1).
+default_ph <- function(spec, preferred = NA_real_) {
+  if (spec_allows(spec, preferred)) return(preferred)
   if (spec$kind != "range") return(spec$values[1])
   mid <- round(mean(spec$values), 1)
   if (spec_allows(spec, mid)) mid else spec$values[1]
@@ -412,7 +423,7 @@ prepare_buffer <- function(dbs, recipe, volume, volume_units, factor = NULL,
     } else if (it$type == "ph") {
       ps <- parse_ph_targets(it$ph_targets)
       if (!is.null(ps$error)) { errors <- c(errors, ps$error); next }
-      val <- ph[[as.character(i)]] %||% default_ph(ps)
+      val <- ph[[as.character(i)]] %||% default_ph(ps, it$ph_default)
       if (!spec_allows(ps, val)) {
         errors <- c(errors, paste0("pH must be ", describe_spec(ps), "."))
         next
@@ -513,8 +524,10 @@ describe_spec <- function(spec, suffix = "") {
 #' Instruction steps: consecutive components form one step; sterilization
 #' follows the last "bring to volume" step (or ends the list without one).
 buffer_steps <- function(items, amounts, ph_text, h, solvent, start_L, volume_text) {
-  steps <- paste0("Start with about ", format_volume(start_L), " ", solvent)
-  if (start_L <= 0) steps <- character(0)
+  start_at <- match("start", items$type)      # NA: the solvent is the first step
+  steps <- if (is.na(start_at) && start_L > 0) {
+    paste0("Start with about ", format_volume(start_L), " ", solvent)
+  } else character(0)
   sterilize <- switch(h$sterilization, filter = "Filter (0.22 \u00b5m)",
                       autoclave = "Autoclave", NULL)
   last_qs <- max(0, which(items$type == "qs"))
@@ -535,11 +548,19 @@ buffer_steps <- function(items, amounts, ph_text, h, solvent, start_L, volume_te
         paste("   -", what)
       }, character(1))
       any_mass <- any(vapply(amounts[i:j], function(a) a$kind == "mass", logical(1)))
-      steps <- c(steps, paste(c(if (any_mass) "Add and dissolve:" else "Add:", lines),
-                              collapse = "\n"))
+      verb <- if (!any_mass) "Add:"
+              else if (!is.na(start_at) && i < start_at) "Weigh:"     # no solvent yet
+              else "Add and dissolve:"
+      steps <- c(steps, paste(c(verb, lines), collapse = "\n"))
       i <- j
+    } else if (it$type == "start") {
+      if (i == start_at && start_L > 0) {
+        steps <- c(steps, paste0("Add ", format_volume(start_L), " ", solvent,
+                                 if (nzchar(it$text)) paste0(" ", it$text)))
+      }
     } else if (it$type == "ph") {
       it$ph_targets <- ph_text[i]
+      it$ph_default <- NA_real_
       steps <- c(steps, recipe_item_label(it))
     } else if (it$type == "qs") {
       steps <- c(steps, paste0("Bring to ", volume_text, " with ", solvent,
