@@ -152,14 +152,25 @@ recipe_editor_ui <- function(id) {
         ),
         conditionalPanel(condition = type_is("ph"),
           fluidRow(
-            column(5, textInput(ns("s_ph_targets"), "Target pH",
+            column(4, textInput(ns("s_ph_targets"), "Target pH",
                                 placeholder = "7.4 or 7.2-7.4 or 7.4; 8.0")),
-            column(3, numericInput(ns("s_ph_temp"), "At \u00b0C (optional)", value = NA)),
-            column(4, textInput(ns("s_titrant"), "Titrant", placeholder = "e.g. NaOH"))
+            column(3, numericInput(ns("s_ph_default"), "Default (optional)", value = NA,
+                                   min = 0, max = 14, step = 0.1)),
+            column(2, numericInput(ns("s_ph_temp"), "At \u00b0C", value = NA)),
+            column(3, textInput(ns("s_titrant"), "Titrant", placeholder = "e.g. NaOH"))
           ),
           tags$small(class = "text-muted d-block mb-2",
             "With a set (7.4; 8.0) or a range (7.2-7.4, in steps of 0.1) the value ",
-            "is chosen when the buffer is prepared.")
+            "is chosen when the buffer is prepared, starting from the default (when ",
+            "empty: the first value of a set, the middle of a range).")
+        ),
+        conditionalPanel(condition = type_is("start"),
+          textInput(ns("s_start_note"), "Note (optional)", width = "100%",
+                    placeholder = "e.g. and a magnetic stir bar"),
+          tags$small(class = "text-muted d-block mb-2",
+            "Adds the starting share of the solvent (see 'Start with' in the recipe ",
+            "details) at this place, e.g. after weighing a powder into the beaker. ",
+            "Without this step the solvent comes first.")
         ),
         conditionalPanel(condition = type_is("qs"),
           textInput(ns("s_qs_note"), "Note (optional)", width = "100%"),
@@ -237,7 +248,9 @@ item_from_form <- function(input) {
                             form = input$s_form %||% "both",
                             solutions = chr(input$s_solutions),
                             scales = isTRUE(input$s_scales), text = chr(input$s_note)),
+    start = recipe_item("start", text = chr(input$s_start_note)),
     ph = recipe_item("ph", ph_targets = chr(input$s_ph_targets),
+                     ph_default = num(input$s_ph_default),
                      ph_temp = num(input$s_ph_temp), titrant = chr(input$s_titrant)),
     qs = recipe_item("qs", text = chr(input$s_qs_note)),
     recipe_item("action", text = chr(input$s_action)))
@@ -582,6 +595,7 @@ recipe_editor_server <- function(id, recipes_db, substances_db, liquid_stocks_db
       targets <- tail(items()$ph_targets[items()$type == "ph"], 1)
       if (length(targets) == 0) NULL else parse_ph_targets(targets)
     })
+    stock_ph_default <- reactive(tail(items()$ph_default[items()$type == "ph"], 1))
 
     # Inputs have ids of their own for every recipe (see id_part())
     stock_id <- function(what) paste0("stock_", what, "_", id_part(current_recipe()))
@@ -602,7 +616,7 @@ recipe_editor_server <- function(id, recipes_db, substances_db, liquid_stocks_db
                                      kept("factor", factors, h$factor), "x")),
           if (!is.null(ph)) {
             column(4, spec_value_input(session$ns(stock_id("ph")), "pH", ph,
-              kept("ph", ph, if (is.null(ph$error)) default_ph(ph) else NA)))
+              kept("ph", ph, if (is.null(ph$error)) default_ph(ph, stock_ph_default()) else NA)))
           },
           column(4, tags$p(tags$strong("Solvent:"), h$solvent))
         ),
@@ -668,8 +682,11 @@ recipe_editor_server <- function(id, recipes_db, substances_db, liquid_stocks_db
         updateTextInput(session, "s_note", value = it$text)
       } else if (it$type == "ph") {
         updateTextInput(session, "s_ph_targets", value = it$ph_targets)
+        updateNumericInput(session, "s_ph_default", value = it$ph_default)
         updateNumericInput(session, "s_ph_temp", value = it$ph_temp)
         updateTextInput(session, "s_titrant", value = it$titrant)
+      } else if (it$type == "start") {
+        updateTextInput(session, "s_start_note", value = it$text)
       } else if (it$type == "qs") {
         updateTextInput(session, "s_qs_note", value = it$text)
       } else {

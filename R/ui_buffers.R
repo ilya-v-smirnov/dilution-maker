@@ -142,7 +142,7 @@ buffers_server <- function(id, memory, recipes_db, substances_db, liquid_stocks_
         lapply(which(it$type == "ph"), function(i) {
           spec <- parse_ph_targets(it$ph_targets[i])
           spec_input(recipe_id("ph", i), "pH", spec,
-                     if (is.null(spec$error)) default_ph(spec) else NA)
+                     if (is.null(spec$error)) default_ph(spec, it$ph_default[i]) else NA)
         }),
         if (length(sol) > 1) source_input(recipe_id("solvent"), "Solvent", sol)
         else tags$p(class = "mb-0", tags$strong("Solvent:"), h$solvent)

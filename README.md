@@ -214,7 +214,7 @@ databases of stocks and purities and gives the amounts of pure substances.
 ### Buffer recipes
 
 Recipes of buffers and other multi-component solutions, kept in user-made
-groups (e.g. *Biacore buffers*, *Flow cytometry buffers*). They are written
+groups (e.g. *Biacore buffers*, *Cell culture*). They are written
 and edited in the **Databases** tab (section *Buffer recipes*): create,
 rename or delete groups; create, clone or delete recipes; and build the
 ordered list of steps of each recipe:
@@ -227,8 +227,12 @@ ordered list of steps of each recipe:
   Liquid stocks (e.g. `10% w/v` sodium azide), and whether it scales with the
   concentration factor (untick for components that stay at 1x in a 10x
   concentrate);
+- **Starting solvent** (optional): the place where the starting share of the
+  solvent is added when it is not the first step, e.g. after weighing
+  paraformaldehyde into the beaker;
 - **Adjust pH**: a value (`7.4`), a range (`7.2-7.4`) or a set
-  (`7.4; 8.0`) to choose from when preparing, with temperature and titrant;
+  (`7.4; 8.0`) to choose from when preparing, with an optional default,
+  temperature and titrant;
 - **Bring to the final volume** with the recipe's solvent;
 - **Action / note**: free text (filter, degas, add after autoclaving, …).
 
@@ -239,8 +243,20 @@ sterilization, storage, source and notes. Steps are saved at once; details
 with *Save details*. *Add to Liquid stocks* records the solution made by the recipe
 (factor, pH, date, comments), so that other recipes can use it; a recipe with a
 single component can be recorded as a stock of that substance (e.g. 10% w/v
-sodium azide). New recipe files start with two examples: HBS-EP+ and
-HBS-Ca (Biacore running buffers, pH 7.4).
+sodium azide).
+
+Recipes that come with the app:
+
+| Group | Recipe | Composition |
+|---|---|---|
+| Biacore buffers | HBS-EP+, HBS-Ca | HEPES-buffered saline with EDTA or CaCl<sub>2</sub>, pH 7.4 |
+| Cell culture | Glycine wash buffer | 100 mM glycine, 150 mM NaCl, pH 1.5–3.5 (default 2.0) |
+| | FACS buffer | DPBS without Ca/Mg, 0.5% BSA, 2 mM EDTA, 0.05% sodium azide |
+| | 3.4% PFA | paraformaldehyde in 1x PBS, pH 7.1–7.2, for cell fixation |
+
+Recipes added in a new version of the app also appear in an existing recipe
+file, once: your own recipes with the same name are kept, and a built-in
+recipe that you change or delete stays that way.
 
 ![Recipe editor in the Databases tab with the details and steps of HBS-EP+ and the Add to Liquid stocks panel](docs/screenshots/recipe_editor.png)
 
@@ -436,7 +452,7 @@ data/
 
 Missing files are created when the app starts: Common databases from the
 built-in lists, Custom databases, Available stocks and Liquid stocks empty,
-Buffer recipes with two examples, Pipettes with a
+Buffer recipes with the built-in ones, Pipettes with a
 standard Gilson PIPETMAN set (P2–P1000). Existing files are never
 overwritten.
 
@@ -453,7 +469,8 @@ pipettes stay on your computer. **Back up this folder yourself.**
 | `private/liquid_stocks.xlsx` | Liquid stocks | `substance`, `conc`, `units`, `solvent`, `pH`, `date`, `comments` |
 | `private/buffer_recipes.xlsx` | Groups | `group` (in display order) |
 | | Recipes | `recipe`, `group`, `description`, `volume`, `volume_units`, `factor`, `factors`, `solvent`, `start_pct`, `sterilization`, `storage`, `source`, `notes` |
-| | Items | `recipe`, `position`, `type` (`component`, `ph`, `qs`, `action`), `substance`, `alternatives` (separated by `;`), `conc`, `units`, `form` (`both`, `dry`, `liquid`), `solutions` (separated by `;`), `scales`, `ph_targets`, `ph_temp`, `titrant`, `text` |
+| | Items | `recipe`, `position`, `type` (`component`, `start`, `ph`, `qs`, `action`), `substance`, `alternatives` (separated by `;`), `conc`, `units`, `form` (`both`, `dry`, `liquid`), `solutions` (separated by `;`), `scales`, `ph_targets`, `ph_default`, `ph_temp`, `titrant`, `text` |
+| | Built-in | `recipe` (built-in recipes the file has already received) |
 | `private/pipettes.xlsx` | Pipettes | `group`, `name`, `min_volume`, `max_volume`, `increment` (µl), `enabled` |
 | | Groups | `group` (pipette groups in creation order) |
 

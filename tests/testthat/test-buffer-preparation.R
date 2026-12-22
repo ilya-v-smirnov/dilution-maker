@@ -147,6 +147,46 @@ test_that("the HBS buffers offer sodium azide as powder or 10% solution", {
   expect_match(src[[1]]$label, "10% w/v, water")
 })
 
+test_that("the Cell culture recipes give the amounts of the lab protocols", {
+  dbs <- test_dbs()
+  dbs$liquid_stocks$data <- add_liquid_stock(dbs$liquid_stocks$data, "NaOH", 5, "M", "water")$data
+  steps_of <- function(r) unlist(r$steps)
+
+  # Glycine: 0.1 * 75.07; NaCl: 0.15 * 58.44; pH 2 unless chosen otherwise
+  gly <- function(...) prepare_buffer(dbs, "Glycine wash buffer", 1, "L", use_purity = FALSE,
+                                      manual_mw = c(Glycine = 75.07), ...)
+  r <- gly()
+  expect_equal(unname(amounts_of(r)[1:2]), c("7.51 g", "8.77 g"))
+  expect_equal(r$input_parameters$ph, "2")
+  expect_equal(steps_of(r)[c(1, 3:5)], c(
+    "Start with about 800 ml Milli-Q water",
+    "Adjust pH to 2 with HCl, adding the last 10% dropwise",
+    "Bring to 1 L with Milli-Q water (then re-check the pH)", "Filter (0.22 \u00b5m)"))
+  expect_equal(gly(ph = list("3" = 3.5))$input_parameters$ph, "3.5")
+  expect_match(gly(ph = list("3" = 3.6))$errors, "from 1.5 to 3.5")
+
+  r <- prepare_buffer(dbs, "FACS buffer", 250, "ml")
+  expect_equal(unname(amounts_of(r)[1:3]), c("1.25 g", "1 ml", "1.25 ml"))
+  expect_equal(steps_of(r)[1], "Start with about 225 ml DPBS without Ca2+/Mg2+")
+
+  # PFA: g; ml of water at the start and of 10x PBS; ul of 1 M NaOH and HCl
+  table <- list("40" = c(1.36, 30, 4, 30), "50" = c(1.7, 37.5, 5, 37.5),
+                "80" = c(2.72, 60, 8, 60), "100" = c(3.4, 75, 10, 75))
+  for (v in names(table)) {
+    r <- prepare_buffer(dbs, "3.4% PFA", as.numeric(v), "ml")
+    a <- r$technical_metadata$consumption$amount
+    expect_equal(c(a[1], r$technical_metadata$start_volume_L * 1e3, a[3] * 1e3, a[2] * 1e6),
+                 table[[v]])
+    expect_equal(a[4], a[2])                 # 1 M NaOH, although the lab also has 5 M
+    expect_length(r$warnings, 0)
+  }
+  s <- steps_of(r)
+  expect_match(s[1], "^Weigh:\n   - 3.4 g Paraformaldehyde")
+  expect_equal(s[2], "Add 75 ml Milli-Q water and a magnetic stir bar")
+  expect_equal(tail(s, 1), "Bring to 100 ml with Milli-Q water")
+  expect_false(any(grepl("Start with", s)))
+})
+
 test_that("an alternative hydrate or salt replaces the substance mole for mole", {
   dbs <- test_dbs()
   r <- prepare_buffer(dbs, "HBS-EP+", 1, "L", sources = list("3" = "dry|Common substances|EDTA"))
@@ -277,8 +317,9 @@ test_that("files with the former maximum factor are read as a list of factors", 
                          factor = c(1, 1, 5), max_factor = c(10, 1, NA)),
     Items = empty_recipe_items_df()), path)
   db <- load_buffer_recipes_db(d)
-  expect_equal(db$recipes$factors, c("1; 10", "1", ""))
-  expect_equal(db$recipes$start_pct, rep(80, 3))
+  mine <- db$recipes[db$recipes$group == "G", ]
+  expect_equal(mine$factors, c("1; 10", "1", ""))
+  expect_equal(mine$start_pct, rep(80, 3))
   expect_equal(recipe_factors(get_recipe_header(db, "C"))$values, 5)
 })
 
