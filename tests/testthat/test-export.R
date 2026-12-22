@@ -18,8 +18,8 @@ test_that("Word export contains every instruction line and optional warnings", {
   expect_true("Dry Substance Preparation" %in% text)
   expect_true(paste0("58.8 ", UL, " stock + 10 ml PBS | DF: 170x") %in% text)
   expect_true("EDTA Na2 [MW: 372.24] \u2192 0.5 M:" %in% text)
-  expect_true("18.8 g + 100 ml Water \u2192 0.5 M" %in% text)
-  expect_true("Merck, cat# E5134, purity 99%, shelf 3" %in% text)
+  expect_true("18.8 g + 100 ml Water" %in% text)
+  expect_true("Merck | cat# E5134 | purity 99% | shelf 3" %in% text)
   expect_true(any(grepl("^Warnings:", text)))
 
   f2 <- withr::local_tempfile(fileext = ".docx")

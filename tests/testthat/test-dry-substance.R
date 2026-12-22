@@ -6,7 +6,7 @@ test_that("100 mM NaCl, 10 ml: 0.1 mol/L * 0.01 L * 58.44 g/mol = 58.44 mg", {
   expect_equal(r$technical_metadata$mass_g, 0.05844)
   expect_equal(r$instruction_text, paste0(
     "NaCl [MW: 58.44] \u2192 100 mM:\n",
-    "58.4 mg + 10 ml Water \u2192 100 mM"))
+    "58.4 mg + 10 ml Water"))
   expect_length(r$warnings, 0)
 })
 
@@ -21,7 +21,7 @@ test_that("mass concentration target does not use MW: 10 mg/ml BSA, 5 ml = 50 mg
   expect_equal(r$technical_metadata$mass_g, 0.05)
   expect_equal(r$instruction_text, paste0(
     "BSA [MW: 66500] \u2192 10 mg/ml:\n",
-    "50 mg + 5 ml PBS \u2192 10 mg/ml"))
+    "50 mg + 5 ml PBS"))
 })
 
 test_that("purity correction: 0.5 M EDTA Na2 (372.24), 100 ml, 99%", {
@@ -34,9 +34,9 @@ test_that("purity correction: 0.5 M EDTA Na2 (372.24), 100 ml, 99%", {
   expect_equal(tm$purity_used, 99)
   expect_equal(r$instruction_text, paste0(
     "EDTA Na2 [MW: 372.24] \u2192 0.5 M:\n",
-    "18.8 g + 100 ml Water \u2192 0.5 M\n",
+    "18.8 g + 100 ml Water\n",
     strrep("-", 49), "\n",
-    "Merck, cat# E5134, purity 99%"))
+    "Merck | cat# E5134 | purity 99%"))
   expect_equal(r$input_parameters$cat, "E5134")
 })
 
@@ -84,8 +84,8 @@ test_that("the target concentration of a dry preparation is echoed as entered", 
 
 test_that("the jar line lists what is known about the jar and is left out otherwise", {
   expect_equal(jar_line("Merck", "E5134", 99, "shelf 3"),
-               "Merck, cat# E5134, purity 99%, shelf 3")
-  expect_equal(jar_line("Merck", location = "shelf 3"), "Merck, shelf 3")
+               "Merck | cat# E5134 | purity 99% | shelf 3")
+  expect_equal(jar_line("Merck", location = "shelf 3"), "Merck | shelf 3")
   expect_equal(jar_line(), "")
 
   r <- calculate_dry_substance("NaCl", 58.44, 100, "mM", 10, "ml", location = " shelf 3 ")

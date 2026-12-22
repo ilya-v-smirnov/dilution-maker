@@ -160,7 +160,7 @@ calculate_mw_based_preparation <- function(substance, mw, mw_source,
 JAR_SEPARATOR <- strrep("-", 49)
 
 #' Description of the jar to take, e.g.
-#' "Merck, cat# E5134, purity 99%, shelf 3"; empty parts are skipped
+#' "Merck | cat# E5134 | purity 99% | shelf 3"; empty parts are skipped
 jar_line <- function(supplier = "", cat = "", purity = NA_real_, location = "") {
   parts <- c(
     supplier,
@@ -168,7 +168,7 @@ jar_line <- function(supplier = "", cat = "", purity = NA_real_, location = "") 
     if (!is.na(purity)) paste0("purity ", format_purity(purity)),
     location
   )
-  paste(parts[nzchar(parts)], collapse = ", ")
+  paste(parts[nzchar(parts)], collapse = " | ")
 }
 
 #' Calculate mass needed to prepare solution from dry substance
@@ -246,7 +246,7 @@ calculate_dry_substance <- function(substance, mw,
   jar <- jar_line(supplier, cat, purity, location)
   instruction <- paste(c(
     paste(header$text, collapse = ""),
-    paste0(mass_fmt, " + ", vol_fmt, " ", solvent, " \u2192 ", target_fmt),
+    paste0(mass_fmt, " + ", vol_fmt, " ", solvent),
     if (nzchar(jar)) c(JAR_SEPARATOR, jar)
   ), collapse = "\n")
 

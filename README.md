@@ -74,9 +74,9 @@ skipped, and without any of them the line is left out):
 
 ```
 NaCl [MW: 58.44] → 1.5 M:
-8.85 g + 100 ml Water → 1.5 M
+8.85 g + 100 ml Water
 -------------------------------------------------
-Merck, cat# 1.06404, purity 99%, shelf 1
+Merck | cat# 1.06404 | purity 99% | shelf 1
 ```
 
 *Details* shows the same location in its own row, and the mass at 100% purity.

@@ -88,8 +88,8 @@ test_that("Dry Substance tab applies purity for custom and manual entries", {
     html <- as.character(output$instruction_text$html)
     expect_match(html, "<strong>EDTA Na2</strong> [MW: 372.24] \u2192 <strong>0.5 M</strong>:",
                  fixed = TRUE)
-    expect_match(html, "18.8 g + 100 ml Water \u2192 0.5 M", fixed = TRUE)
-    expect_match(html, "Merck, cat# E5134, purity 99%, shelf 3", fixed = TRUE)
+    expect_match(html, "18.8 g + 100 ml Water", fixed = TRUE)
+    expect_match(html, "Merck | cat# E5134 | purity 99% | shelf 3", fixed = TRUE)
     # Details name the location of a custom substance
     expect_match(output$details_table, "<td> Location </td> <td> shelf 3 </td>", fixed = TRUE)
 
