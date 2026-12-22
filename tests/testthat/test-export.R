@@ -5,7 +5,8 @@ saved_memory <- function() {
   m <- save_to_memory(m, calculate_single_dilution(1.7, "mg/ml", 10, UGML, 10, "ml",
                                                    solution_name = "antibody"))
   m <- save_to_memory(m, calculate_dry_substance("EDTA Na2", 372.24, 0.5, "M", 100, "ml",
-                                                 purity = 99, supplier = "Merck", cat = "E5134"))
+                                                 purity = 99, supplier = "Merck", cat = "E5134",
+                                                 location = "shelf 3"))
   m
 }
 
@@ -16,7 +17,9 @@ test_that("Word export contains every instruction line and optional warnings", {
   expect_true("Single Dilution" %in% text)
   expect_true("Dry Substance Preparation" %in% text)
   expect_true(paste0("58.8 ", UL, " stock + 10 ml PBS | DF: 170x") %in% text)
-  expect_true("Weigh 18.8 g EDTA Na2 Merck 99% (purity-corrected; 18.6 g at 100%)" %in% text)
+  expect_true("EDTA Na2 [MW: 372.24] \u2192 0.5 M:" %in% text)
+  expect_true("18.8 g + 100 ml Water \u2192 0.5 M" %in% text)
+  expect_true("Merck, cat# E5134, purity 99%, shelf 3" %in% text)
   expect_true(any(grepl("^Warnings:", text)))
 
   f2 <- withr::local_tempfile(fileext = ".docx")
@@ -32,6 +35,7 @@ test_that("Excel export has scenario-specific columns", {
   expect_true(all(c("Substance", "Supplier", "Purity_pct", "Cat", "MW",
                     "Mass_g", "Mass_100pct_g") %in% names(x)))
   expect_equal(x$Purity_pct, 99)
+  expect_equal(x$Location, "shelf 3")
   expect_equal(x$Mass_100pct_g, 18.612)
 
   f2 <- withr::local_tempfile(fileext = ".xlsx")

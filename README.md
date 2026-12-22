@@ -68,6 +68,19 @@ Custom substances can record a supplier, purity, catalogue number and
 location; the mass to weigh is **corrected for purity** (an empty purity
 counts as 100%).
 
+The instruction names the substance and the target, then what to mix, then the
+jar to take (supplier, catalogue number, purity, location; empty fields are
+skipped, and without any of them the line is left out):
+
+```
+NaCl [MW: 58.44] → 1.5 M:
+8.85 g + 100 ml Water → 1.5 M
+-------------------------------------------------
+Merck, cat# 1.06404, purity 99%, shelf 1
+```
+
+*Details* shows the same location in its own row, and the mass at 100% purity.
+
 ![Dry Substance calculating the mass of 99% pure NaCl from Custom substances for 100 ml of a 1.5 M solution](docs/screenshots/dry_substance.png)
 
 ### Series of solutions
@@ -388,7 +401,7 @@ From the **Saved Results** tab:
 - **Excel** – one `.xlsx` per scenario (e.g.
   `dry_substance_preparation_20261114_175300.xlsx`) with the instruction text
   and the input parameters (MW and its source, supplier, purity, catalogue number,
-  purity-corrected mass, volume precision settings); with reagent consumption
+  location, purity-corrected mass, volume precision settings); with reagent consumption
   on, an extra *Reagent consumption* sheet (amounts in µl or mg). Buffers &
   Solutions adds a *Composition* sheet with one row per component.
 

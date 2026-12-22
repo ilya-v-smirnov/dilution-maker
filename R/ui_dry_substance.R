@@ -55,7 +55,8 @@ dry_substance_ui <- function(id, defaults = tab_defaults(list(), "dry")) {
           h4("Preparation Instruction"),
           uiOutput(ns("errors_ui")),
           uiOutput(ns("warnings_ui")),
-          verbatimTextOutput(ns("instruction_text")),
+          htmlOutput(ns("instruction_text"), container = tags$pre,
+                     style = "white-space: pre-wrap;"),
           hr(),
           fluidRow(
             column(4, actionButton(ns("save_btn"), "Save to Memory", class = "btn-success", width = "100%")),
@@ -185,14 +186,15 @@ dry_substance_server <- function(id, memory, mw_db,
           purity = info$purity,
           supplier = info$supplier,
           cat = info$cat,
+          location = info$location,
           label = info$label
         )
       })
     })
 
-    output$instruction_text <- renderText({
+    output$instruction_text <- renderUI({
       req(results())
-      series_instruction_text(results())
+      series_instruction_html(results())
     })
 
     output$warnings_ui <- renderUI({
@@ -209,8 +211,11 @@ dry_substance_server <- function(id, memory, mw_db,
       ip <- res$input_parameters
       tm <- res$technical_metadata
       dash <- function(x) if (is.null(x) || is.na(x) || !nzchar(x)) "\u2014" else x
+      # Only Custom substances record where the jar is kept
+      custom <- identical(input$mw_source, "Custom substances")
       data.frame(
-        Parameter = c("Substance", "Supplier", "Purity", "Cat#", "MW (Da)",
+        Parameter = c("Substance", "Supplier", "Purity", "Cat#",
+                      if (custom) "Location", "MW (Da)",
                       "Required Mass", "Mass at 100% purity",
                       "Target Concentration", "Final Volume", "Solvent"),
         Value = c(
@@ -218,6 +223,7 @@ dry_substance_server <- function(id, memory, mw_db,
           dash(ip$supplier),
           if (is.na(ip$purity)) "100% (assumed)" else format_purity(ip$purity),
           dash(ip$cat),
+          if (custom) dash(ip$location),
           format(tm$mw, big.mark = ","),
           format_mass(tm$mass_g),
           format_mass(tm$mass_pure_g),
