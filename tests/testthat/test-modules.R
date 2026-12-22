@@ -1,5 +1,5 @@
 # Tab modules end-to-end with shiny::testServer: inputs -> instruction ->
-# memory, and Databases add/remove (saved to a temporary data folder).
+# memory, and Databases add/edit/remove (saved to a temporary data folder).
 
 test_that("Single Dilution tab calculates and saves to memory", {
   a <- module_args()
@@ -121,11 +121,7 @@ test_that("Databases tab adds and removes custom substances and saves the file",
     expect_equal(on_disk$cat, "E5134")
     expect_equal(on_disk$location, "shelf 3")
 
-    # location of an existing entry is changed in place
-    session$setInputs(loc_substance = "EDTA Na2 Merck 97%", loc_value = " room 12 ", loc_btn = 1)
-    expect_equal(load_substances_db(a$data_dir)[["Custom substances"]]$location, "room 12")
-
-    session$setInputs(remove_substance = "EDTA Na2 Merck 97%", remove_btn = 1)
+    session$setInputs(entry = "EDTA Na2 Merck 97%", remove_btn = 1)
     expect_equal(nrow(a$substances_db()[["Custom substances"]]), 0)
   })
 })
@@ -181,9 +177,122 @@ test_that("Databases tab adds and removes liquid stocks and saves the file", {
     expect_equal(nrow(a$liquid_stocks_db()$data), 2)
 
     # the variant list follows the chosen substance; removal saves the file
-    session$setInputs(remove_substance = "Sodium azide")
-    session$setInputs(remove_variant = "10% w/v, water - fridge 2", remove_btn = 1)
+    session$setInputs(entry = "Sodium azide")
+    session$setInputs(entry_variant = "10% w/v, water - fridge 2", remove_btn = 1)
     expect_equal(load_liquid_stocks_db(a$data_dir)$data$substance, "EDTA")
+  })
+})
+
+# Databases tab server with temporary databases; `a` = module_args()
+test_databases_tab <- function(a, expr) {
+  args <- a[c("proteins_db", "substances_db", "stocks_db", "liquid_stocks_db",
+              "buffer_recipes_db", "pipettes_db", "data_dir")]
+  expr <- substitute(expr)
+  eval(bquote(testServer(mw_database_server, args = args, .(expr))),
+       list(args = args), parent.frame())
+}
+
+test_that("Databases tab edits custom substances in place and saves the file", {
+  a <- module_args()
+  db <- isolate(a$substances_db())
+  db[["Custom substances"]] <- data.frame(
+    substance = c("EDTA Na2", "EDTA Na2"), MW = 372.24, supplier = c("Merck", "Sigma"),
+    purity = c(97, NA), cat = c("E5134", ""), location = "", stringsAsFactors = FALSE)
+  a$substances_db(rebuild_mw_all(db))
+  test_databases_tab(a, {
+    session$setInputs(db_selector = "subst_custom", entry = "EDTA Na2 Merck 97%", edit_btn = 1)
+    session$setInputs(edit_substance = "EDTA Na2", edit_mw = 372.3, edit_supplier = "Merck",
+                      edit_purity = 99, edit_cat = "E5134", edit_location = " room 12 ",
+                      edit_save = 1)
+    on_disk <- load_substances_db(a$data_dir)[["Custom substances"]]
+    expect_equal(sheet_labels(on_disk), c("EDTA Na2 Merck 99%", "EDTA Na2 Sigma"))
+    expect_equal(on_disk$MW, c(372.3, 372.24))
+    expect_equal(on_disk$location, c("room 12", ""))
+    expect_equal(sum(a$substances_db()$all$substance == "EDTA Na2"), 2)
+
+    # another entry's identity and invalid values are rejected; the dialog can
+    # then be corrected and saved
+    session$setInputs(entry = "EDTA Na2 Sigma", edit_btn = 2)
+    session$setInputs(edit_supplier = "merck", edit_save = 2)
+    session$setInputs(edit_supplier = "Sigma", edit_mw = -1, edit_save = 3)
+    expect_equal(load_substances_db(a$data_dir)[["Custom substances"]], on_disk)
+    session$setInputs(edit_mw = 372, edit_save = 4)
+    expect_equal(a$substances_db()[["Custom substances"]]$MW, c(372.3, 372))
+  })
+})
+
+test_that("Databases tab edits common substances and proteins", {
+  a <- module_args()
+  test_databases_tab(a, {
+    session$setInputs(db_selector = "subst_common", entry = "NaCl", edit_btn = 1)
+    session$setInputs(edit_substance = "NaCl", edit_mw = 58.443, edit_save = 1)
+    expect_equal(lookup_mw("NaCl", load_substances_db(a$data_dir)), 58.443)
+    expect_false(file.exists(db_file_path(a$data_dir, "custom_substances")))
+
+    session$setInputs(db_selector = "prot_common", entry = "BSA", edit_btn = 2)
+    session$setInputs(edit_substance = "BSA (bovine)", edit_mw = 66430, edit_save = 2)
+    p <- load_proteins_db(a$data_dir)
+    expect_equal(lookup_mw("BSA (bovine)", p), 66430)
+    expect_true(is.na(lookup_mw("BSA", p)))
+  })
+})
+
+test_that("Databases tab edits one variant of an available stock", {
+  a <- module_args()
+  a$stocks_db(list(data = data.frame(
+    substance = "IgG", date = c("01.01.2026", "02.01.2026"), conc = c(2, 3),
+    units = c("mg/ml", "g/L"), comments = "", stringsAsFactors = FALSE),
+    sheet_name = "Available stocks"))
+  test_databases_tab(a, {
+    session$setInputs(db_selector = "stocks", entry = "IgG", entry_variant = "02.01.2026",
+                      edit_btn = 1)
+    # the unknown unit is not silently replaced
+    session$setInputs(edit_substance = "IgG", edit_date = "02.01.2026", edit_conc = 2.5,
+                      edit_units = "g/L", edit_comments = "lot 7", edit_save = 1)
+    expect_equal(a$stocks_db()$data$conc, c(2, 3))
+    session$setInputs(edit_units = "mg/ml", edit_save = 2)
+    s <- load_stocks_db(a$data_dir)$data
+    expect_equal(s$conc, c(2, 2.5))
+    expect_equal(s$units, c("mg/ml", "mg/ml"))
+    expect_equal(s$comments, c("", "lot 7"))
+  })
+})
+
+test_that("Databases tab edits liquid stocks", {
+  a <- module_args()
+  a$liquid_stocks_db(list(data = add_liquid_stock(
+    empty_liquid_stocks_df(), "EDTA", 0.5, "M", solvent = "water", pH = 8)$data,
+    sheet_name = LIQUID_STOCKS_SHEET))
+  test_databases_tab(a, {
+    session$setInputs(db_selector = "liquid_stocks", entry = "EDTA",
+                      entry_variant = "0.5 M, water, pH 8", edit_btn = 1)
+    session$setInputs(edit_substance = "EDTA", edit_liq_conc = 0.25, edit_liq_units = "M",
+                      edit_liq_solvent = "water", edit_liq_ph = 8, edit_liq_date = "",
+                      edit_liq_comments = "fridge 2", edit_save = 1)
+    s <- load_liquid_stocks_db(a$data_dir)$data
+    expect_equal(liquid_stock_labels(s), "0.25 M, water, pH 8 - fridge 2")
+  })
+})
+
+test_that("Databases tab edits a pipette of the selected group only", {
+  a <- module_args()
+  p <- isolate(a$pipettes_db())
+  p$data$enabled[p$data$name == "P20"] <- FALSE
+  p$data <- rbind(p$data, transform(p$data[p$data$name == "P20", ], group = "Culture"))
+  p$groups <- c(p$groups, "Culture")
+  a$pipettes_db(p)
+  test_databases_tab(a, {
+    session$setInputs(db_selector = "pipettes", pip_group = "Culture", entry = "P20",
+                      edit_btn = 1)
+    session$setInputs(edit_pip_name = "P25", edit_pip_min = 2.5, edit_pip_max = 25,
+                      edit_pip_inc = 0.05, edit_save = 1)
+    re <- load_pipettes_db(a$data_dir)
+    changed <- group_pipettes(re, "Culture")
+    expect_equal(changed$name, "P25")
+    expect_equal(changed$max_volume, 25)
+    expect_false(changed$enabled)                              # state kept
+    expect_equal(group_pipettes(re, DEFAULT_PIPETTE_GROUP)$name,
+                 c("P2", "P10", "P20", "P100", "P200", "P1000"))
   })
 })
 
