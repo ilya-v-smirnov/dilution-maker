@@ -112,3 +112,15 @@ test_that("precision dialog is filled in with the tab's settings", {
     expect_true(attr(precision, "dialog_done")())
   })
 })
+
+test_that("the default number of steps of the Multi-Step Planner can be set", {
+  n_steps <- function(v) tab_defaults(list(tab_defaults = list(multi = list(n_steps = v))),
+                                      "multi")$n_steps
+  expect_equal(n_steps(NULL), "auto")
+  expect_equal(n_steps("4"), "4")
+  expect_equal(n_steps("11"), "auto")        # not offered -> factory
+  doc <- xml2::read_html(as.character(multistep_dilution_ui("t",
+    tab_defaults(list(tab_defaults = list(multi = list(n_steps = "4"))), "multi"))))
+  sel <- xml2::xml_find_first(doc, "//*[@id='t-n_steps']/option[@selected]")
+  expect_equal(xml2::xml_attr(sel, "value"), "4")
+})

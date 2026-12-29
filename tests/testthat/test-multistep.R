@@ -95,5 +95,53 @@ test_that("the planner rejects inputs it cannot plan", {
 
 test_that("the target concentration of a plan is echoed as entered", {
   r <- plan_multistep_dilution(10, "mg/ml", 1234, "pg/ml", 10, "ml")
-  expect_match(r$instruction_text, "^1234 pg/ml solution in PBS")
+  expect_match(r$instruction_text, "^10 mg/ml stock \u2192 1234 pg/ml in PBS\n")
+})
+
+test_that("the header shows the stock, the target and the stock details", {
+  first <- function(...) {
+    r <- plan_multistep_dilution(10, "mg/ml", 1, "ng/ml", 10, "ml", ...)
+    strsplit(r$instruction_text, "\n", fixed = TRUE)[[1]][1:2]
+  }
+  expect_equal(first(solution_name = "Antibody"),
+               c("10 mg/ml Antibody \u2192 1 ng/ml in PBS",
+                 "Total DF: 10000000x in 3 step(s)"))
+  expect_equal(first(stock_name = "Antibody", stock_note = "12.10.2026 - AF647 DOL 1.73")[1],
+               "10 mg/ml Antibody \u2192 1 ng/ml in PBS \t\t (12.10.2026 - AF647 DOL 1.73)")
+})
+
+test_that("a chosen number of steps is kept", {
+  # total DF 1e7, automatic plan: 3 steps
+  plan <- function(n, ...) plan_multistep_dilution(10, "mg/ml", 1, "ng/ml", 10, "ml",
+                                                   n_steps = n, ...)
+  # 5 steps of 1e7^(1/5) = 25.12x: 500 / 25.12 = 19.9 µl, 10 ml / 25.12 = 398 µl
+  # (+ 10% = 438 µl, below the preferred 500 µl)
+  r <- plan(5)
+  expect_length(r$steps, 5)
+  expect_equal(r$technical_metadata$df_per_step, 1e7^(1 / 5))
+  expect_equal(r$steps[[5]]$result_conc_internal, 1e-6)
+  expect_equal(r$steps[[1]]$stock_volume_fmt, paste("19.9", UL))
+  expect_equal(r$steps[[5]]$stock_volume_fmt, "0.398 ml")
+  expect_match(r$instruction_text, "Total DF: 10000000x in 5 step(s)", fixed = TRUE)
+  expect_length(r$warnings, 0)
+
+  # fewer steps than the automatic plan: kept, with a warning
+  r2 <- plan(2)
+  expect_length(r2$steps, 2)
+  expect_true(any(grepl("With 2 step(s) every step is a 3160x dilution. Automatic planning would use 3 steps",
+                        r2$warnings, fixed = TRUE)))
+  # the same number as the automatic plan changes nothing
+  expect_equal(plan(3)$instruction_text, plan(NULL)$instruction_text)
+  expect_equal(plan(3)$warnings, plan(NULL)$warnings)
+
+  for (bad in list(0, 11, 2.5, NA_real_, "3", c(2, 3))) {
+    expect_error(plan(bad), "whole number from 1 to 10")
+  }
+})
+
+test_that("the Number of steps setting is parsed", {
+  expect_null(parse_step_count(NULL))
+  expect_null(parse_step_count("auto"))
+  expect_equal(parse_step_count("4"), 4)
+  expect_true(all(vapply(STEP_COUNT_CHOICES[-1], parse_step_count, 1) == 1:10))
 })

@@ -54,6 +54,11 @@ multistep_dilution_ui <- function(id, defaults = tab_defaults(list(), "multi"),
           textInput(ns("diluent"), "Diluent", value = d$diluent),
           hr(),
           h5("Planner Settings"),
+          selectInput(ns("n_steps"), "Number of steps",
+                      choices = STEP_COUNT_CHOICES, selected = d$n_steps),
+          tags$small(class = "text-muted d-block mb-2",
+            "Automatic: as few steps as the maximum DF and the minimum ",
+            "pipetting volume allow. A chosen number is always kept."),
           numericInput(ns("max_df"), "Max DF per step",
                        value = d$max_df, min = 2, max = 10000, step = 10),
           numericInput(ns("min_pipette"), "Min pipetting volume (\u00b5l)",
@@ -185,6 +190,16 @@ multistep_dilution_server <- function(id, memory, stocks_db, pipettes_db,
       }
     })
 
+    # Name and details of the stock, separate in the header of the plan
+    header_stock <- reactive({
+      s <- selected_stock()
+      if (isTRUE(input$use_stock) && !is.null(s)) {
+        list(name = input$stock_substance, note = stock_variant_label(s$date, s$comments))
+      } else {
+        list(name = effective_solution_name(), note = "")
+      }
+    })
+
     # --- Series: every target x volume combination ---
     series <- reactive({
       series_grid(input$target_val, input$target_unit,
@@ -239,6 +254,9 @@ multistep_dilution_server <- function(id, memory, stocks_db, pipettes_db,
           final_vol_unit = input$final_vol_unit,
           diluent        = input$diluent,
           solution_name  = effective_solution_name(),
+          stock_name     = header_stock()$name,
+          stock_note     = header_stock()$note,
+          n_steps        = parse_step_count(input$n_steps),
           max_df_per_step             = input$max_df,
           min_pipette_vol_ul          = effective_min_pipette(),
           preferred_intermediate_vol_ul = input$intermediate_vol,

@@ -56,6 +56,8 @@ SETTINGS_TABS <- list(
       list(id = "final_vol", label = "Final volume", type = "text", default = "10"),
       list(id = "final_vol_unit", label = "Volume unit", type = "vol_unit", default = "ml"),
       list(id = "diluent", label = "Diluent", type = "text", default = "PBS"),
+      list(id = "n_steps", label = "Number of steps", type = "select",
+           choices = STEP_COUNT_CHOICES, default = "auto"),
       list(id = "max_df", label = "Max DF per step", type = "num", min = 2, max = 10000, step = 10, default = 500),
       list(id = "min_pipette", label = "Min pipetting volume (\u00b5l), manual precision mode",
            type = "num", min = 0.1, max = 10, step = 0.1, default = 0.5),
@@ -114,7 +116,8 @@ settings_field_choices <- function(field) {
   switch(field$type,
          conc_unit = ALL_CONC_UNITS,
          vol_unit  = VOLUME_UNITS,
-         choice    = field$choices,
+         choice    = ,
+         select    = field$choices,
          NULL)
 }
 
@@ -131,7 +134,7 @@ settings_clean_value <- function(field, value) {
     },
     check = if (is.logical(value) && !is.na(value)) value else NULL,
     text = , pipette_group = if (is.character(value) && !is.na(value)) value else NULL,
-    conc_unit = , vol_unit = , choice = {
+    conc_unit = , vol_unit = , choice = , select = {
       v <- as.character(value)
       if (v %in% settings_field_choices(field)) v else NULL
     },
@@ -182,7 +185,7 @@ apply_tab_defaults <- function(session, tab, defaults,
       num   = updateNumericInput(session, f$id, value = v),
       text  = updateTextInput(session, f$id, value = v),
       check = updateCheckboxInput(session, f$id, value = v),
-      conc_unit = , vol_unit = updateSelectInput(session, f$id, selected = v),
+      conc_unit = , vol_unit = , select = updateSelectInput(session, f$id, selected = v),
       choice = updateRadioButtons(session, f$id, selected = v))
   }
   invisible(NULL)
@@ -200,9 +203,9 @@ settings_field_input <- function(input_id, field, value) {
                          step = field$step %||% NA),
     text  = textInput(input_id, field$label, value = value),
     check = checkboxInput(input_id, field$label, value = value),
-    conc_unit = , vol_unit = selectInput(input_id, field$label,
-                                         choices = settings_field_choices(field),
-                                         selected = value),
+    conc_unit = , vol_unit = , select = selectInput(input_id, field$label,
+                                                    choices = settings_field_choices(field),
+                                                    selected = value),
     choice = radioButtons(input_id, field$label, choices = field$choices,
                           selected = value, inline = TRUE),
     pipette_group = selectInput(input_id, field$label,
@@ -333,7 +336,7 @@ settings_server <- function(id, app_settings, pipettes_db, data_dir = "data") {
             num   = updateNumericInput(session, iid, value = v),
             text  = updateTextInput(session, iid, value = v),
             check = updateCheckboxInput(session, iid, value = v),
-            conc_unit = , vol_unit = , pipette_group = updateSelectInput(session, iid, selected = v),
+            conc_unit = , vol_unit = , select = , pipette_group = updateSelectInput(session, iid, selected = v),
             choice = updateRadioButtons(session, iid, selected = v))
         }
       }

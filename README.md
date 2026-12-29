@@ -47,7 +47,9 @@ impossible dilutions). The stock concentration can be taken from the
 
 Splits a large dilution into equal sequential steps so that no step exceeds
 the maximum dilution factor and no transfer is below the minimum pipetting
-volume. Intermediate volumes are enlarged automatically when the next step
+volume. The number of steps is calculated automatically or set by you
+(**Number of steps**, 1 to 10); a warning tells when the automatic plan would
+use more steps than you chose. Intermediate volumes are enlarged automatically when the next step
 needs more than the preferred volume.
 
 ![Multi-Step Planner showing three transfers and the pipette selected for each volume](docs/screenshots/multistep.png)
@@ -384,7 +386,8 @@ switched off; the instruction then shows the exact diluent volume.
 **Multi-step planning.** The number of steps is
 n = ⌈log(DF<sub>total</sub>) / log(DF<sub>max</sub>)⌉, and every step uses
 the same factor DF<sub>total</sub><sup>1/n</sup>. If any transfer would be
-below the minimum pipetting volume, a step is added (up to 10 steps).
+below the minimum pipetting volume, a step is added (up to 10 steps). A number
+of steps chosen by the user replaces n and is never changed.
 Intermediates have the preferred volume (default 500 µl) unless the next step
 needs more than it can supply with a 10% reserve; then the volume is
 increased to the required amount + 10%,

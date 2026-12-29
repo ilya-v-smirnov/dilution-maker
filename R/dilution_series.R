@@ -51,6 +51,8 @@ series_stock_info <- function(r) {
   norm <- normalize_concentration(ip$target_concentration, ip$target_unit)
   # Name of an unnamed solution
   first_line <- if (identical(r$scenario_type, "dry_substance")) "substance"
+                else if (identical(r$scenario_type, "multistep_dilution"))
+                  paste("solution in", ip$diluent)   # its first line starts with the stock
                 else strsplit(r$instruction_text %||% "", "\n", fixed = TRUE)[[1]][1]
   c(info, list(
     conc_val = ip$target_concentration,
