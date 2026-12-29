@@ -507,6 +507,7 @@
   "{vol} stock": "{vol} стока",
   "{vol} intermediate {i}": "{vol} промежуточного раствора {i}",
   "in": "в",
+  "in {medium}": "({medium})",
   "or": "или",
   "step": "шаг",
   "purity": "чистота",
