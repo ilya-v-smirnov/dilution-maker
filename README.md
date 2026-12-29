@@ -309,6 +309,18 @@ values when the app opens, and the **Clear** button of each tab restores them
 at once; precision defaults and the dialog switches apply the next time the app
 is opened.
 
+### Language
+
+The **EN | RU** buttons at the right end of the top bar switch the interface
+between English and Russian (Русский). The whole app follows at once: labels,
+hints, instructions, warnings, saved results, and the Word and Excel files.
+Entered values and saved results are kept, and the app opens in the language
+chosen last (`data/private/settings.json`).
+
+Units, substance, recipe and group names, comments and file names stay as they
+are. Texts of the built-in buffer recipes are translated in the instructions
+until you edit them; the recipe editor always shows the stored text.
+
 ### Databases
 
 Molecular weights, available stocks, liquid stocks, buffer recipes and
@@ -454,7 +466,7 @@ data/
     ├── liquid_stocks.xlsx
     ├── buffer_recipes.xlsx
     ├── pipettes.xlsx
-    └── settings.json              export folder, Settings tab (when saved)
+    └── settings.json              export folder, language, Settings tab (when saved)
 ```
 
 Missing files are created when the app starts: Common databases from the
@@ -518,10 +530,12 @@ R/
 ├── memory_manager.R      saved results, ordering and sorting
 ├── export_folder.R       export folder: settings, folder dialog
 ├── series_input.R        lists of targets / volumes (series of results)
+├── i18n.R                interface languages: tr(), EN | RU buttons
 ├── reagent_consumption.R totals per stock / diluent of a result group
 └── ui_*.R                one Shiny module per tab (+ volume precision panel,
                           history panel; ui_settings.R: Settings tab and
                           default values of the tabs)
+translations/ru.json      Russian texts ("English": "Russian")
 data/                     databases (see above)
 www/                      logo and favicons (served by Shiny)
 tests/testthat/           test suite
@@ -535,12 +549,18 @@ Each calculation returns the same result structure (scenario type, solution
 name, instruction text, input and normalized parameters, steps, warnings,
 technical metadata), which is used for display, memory, and export.
 
+English texts are written in the code; texts made by the server go through
+`tr()`, the static page is translated in the browser. After adding or changing
+a text, add it to `translations/ru.json` (a test lists what is missing). For
+another language, add `translations/<code>.json` and an entry in `LANGUAGES`
+(`R/i18n.R`).
+
 ## Tests
 
 The `tests/testthat` suite covers unit conversion, formatting,
 all calculation scenarios with hand-calculated reference values, pipette
 selection, series input, reagent consumption, saved results, database
-files, Word/Excel export, and every tab
+files, Word/Excel export, completeness of the translation, and every tab
 through `shiny::testServer`. Tests run in temporary folders and never modify
 `data/`.
 

@@ -29,8 +29,26 @@ APP_LOGO_CSS <- "
   .navbar .navbar-nav .nav-link { padding-left: 0.4rem; padding-right: 0.4rem; }
   .navbar .navbar-brand { font-size: 1.1rem; margin-right: 0.5rem; }
 }
-@media (min-width: 1200px) and (max-width: 1430px) {
+@media (min-width: 1200px) and (max-width: 1530px) {
   .navbar .navbar-nav .nav-link i { display: none; }
+}
+@media (min-width: 1200px) and (max-width: 1330px) {
+  .navbar .navbar-nav { font-size: 0.82rem; }
+  .navbar .navbar-nav .nav-link { padding-left: 0.3rem; padding-right: 0.3rem; }
+  .navbar .navbar-brand { font-size: 1rem; }
+}
+/* Russian tab names are longer */
+@media (min-width: 1200px) and (max-width: 1800px) {
+  html[lang=ru] .navbar .navbar-nav .nav-link i { display: none; }
+}
+@media (min-width: 1200px) and (max-width: 1430px) {
+  html[lang=ru] .navbar .navbar-nav { font-size: 0.8rem; }
+  html[lang=ru] .navbar .navbar-nav .nav-link { padding-left: 0.3rem; padding-right: 0.3rem; }
+  html[lang=ru] .navbar .navbar-brand { font-size: 1rem; }
+}
+@media (min-width: 1200px) and (max-width: 1330px) {
+  html[lang=ru] .navbar .navbar-nav { font-size: 0.75rem; }
+  html[lang=ru] .navbar .navbar-nav .nav-link { padding-left: 0.2rem; padding-right: 0.2rem; }
 }
 "
 

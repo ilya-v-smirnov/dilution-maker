@@ -491,7 +491,7 @@ recipe_editor_server <- function(id, recipes_db, substances_db, liquid_stocks_db
       if (length(s) == 1 && !is.na(s) && s >= 1 && s <= nrow(items())) s else NA_integer_
     })
 
-    observeEvent(items(), {
+    observeEvent(list(items(), current_language()), {
       it <- items()
       n <- nrow(it)
       labels <- vapply(seq_len(n), function(i) paste0(i, ". ", recipe_item_label(it[i, ])),

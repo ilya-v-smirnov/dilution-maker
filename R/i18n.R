@@ -151,10 +151,8 @@ language_switch <- function() {
 LANGUAGE_CSS <- "
 .navbar > .container-fluid > .language-switch { flex: 0 0 auto; margin-left: 0.5rem; }
 .language-switch .btn { padding: 0.1rem 0.45rem; font-size: 0.8rem; }
-@media (max-width: 1199.98px) {
-  .navbar > .container-fluid > .language-switch { order: 1; margin-left: auto; margin-right: 0.5rem; }
-  .navbar > .container-fluid > .navbar-toggler { order: 2; }
-  .navbar > .container-fluid > .navbar-collapse { order: 3; }
+@media (max-width: 991.98px) {
+  .navbar > .container-fluid > .language-switch { position: absolute; top: 1.4rem; right: 0.75rem; }
 }
 "
 

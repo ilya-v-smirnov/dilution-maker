@@ -232,7 +232,8 @@ plan_multistep_dilution <- function(stock_val, stock_unit,
 
       lines <- c(lines,
         tr("Step {i}", i = s$step),
-        paste0("  ", stock_vol_fmt, " ", s$source_label, " + ",
+        paste0("  ", if (s$step == 1) tr("{vol} stock", vol = stock_vol_fmt)
+                     else tr("{vol} intermediate {i}", vol = stock_vol_fmt, i = s$step - 1), " + ",
                diluent_vol_fmt, " ", diluent,
                " | DF: ", format_df(s$dilution_factor)),
         paste0("  \u2192 ", step_conc_fmt),

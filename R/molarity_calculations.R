@@ -127,7 +127,7 @@ calculate_mw_based_preparation <- function(substance, mw, mw_source,
     paste0(
       label, "\n",
       stock_line, " \u2192 ", target_conc_fmt, " ", tr("in"), " ", diluent, "\n",
-      stock_vol_fmt, " ", tr("stock"), " + ", diluent_vol_fmt, " ", diluent,
+      tr("{vol} stock", vol = stock_vol_fmt), " + ", diluent_vol_fmt, " ", diluent,
       " | DF: ", format_df(s$dilution_factor)
     )
   }

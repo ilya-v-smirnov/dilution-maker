@@ -199,7 +199,8 @@ history_panel_server <- function(id, memory) {
                                                    HISTORY_TYPE_CLASS[[x$scenario]] else "bg-secondary"),
                       x$type),
             details,
-            if (nzchar(x$medium)) tags$span(class = "text-muted", paste0(" ", tr("in"), " ", x$medium)),
+            if (nzchar(x$medium)) tags$span(class = "text-muted",
+                                            paste0(" ", tr("in"), " ", tr_data(x$medium))),
             if (nzchar(x$series)) tags$span(class = "badge bg-light text-dark border ms-1",
                                             x$series)
           )

@@ -102,12 +102,13 @@ calculate_single_dilution <- function(stock_val, stock_unit,
   # Build instruction text (plain and with pipette names)
   target_conc_fmt <- paste0(num_plain(target_val), " ", target_unit)   # as entered
 
-  label <- if (nzchar(solution_name)) solution_name else tr("solution")
+  title <- if (nzchar(solution_name)) paste(target_conc_fmt, solution_name)
+           else tr("{conc} solution", conc = target_conc_fmt)
 
   build_instruction <- function(stock_vol_fmt, diluent_vol_fmt) {
     paste0(
-      target_conc_fmt, " ", label, " ", tr("in"), " ", diluent, "\n",
-      stock_vol_fmt, " ", tr("stock"), " + ", diluent_vol_fmt, " ", diluent,
+      title, " ", tr("in"), " ", diluent, "\n",
+      tr("{vol} stock", vol = stock_vol_fmt), " + ", diluent_vol_fmt, " ", diluent,
       " | DF: ", format_df(df)
     )
   }
