@@ -117,37 +117,37 @@ volume_precision_dialog <- function(ns, tab_title, groups, stock_sig = 3, diluen
                                     mode = NULL, group = NULL) {
   mode_is <- function(m) paste0("input['", ns("dlg_mode"), "'] == '", m, "'")
   modalDialog(
-    title = paste0("Volume precision \u2014 ", tab_title),
+    title = paste0(tr("Volume precision"), " \u2014 ", tr(tab_title)),
     easyClose = FALSE,
     size = "m",
-    tags$p("Check how volumes are rounded in this tab: accept the settings below ",
-           "or change them. ",
-           "The choice can be changed later in the ", tags$em("Volume Precision"),
-           " panel."),
+    tags$p(tr(paste("Check how volumes are rounded in this tab: accept the settings below",
+                    "or change them. The choice can be changed later in the",
+                    "\u201cVolume Precision\u201d panel."))),
     radioButtons(ns("dlg_mode"), label = NULL,
-                 choices = c("Pipette-based: round to the pipettes of a group" = "pipette",
-                             "Manual: significant figures" = "manual"),
+                 choices = tr_choices(c(
+                   "Pipette-based: round to the pipettes of a group" = "pipette",
+                   "Manual: significant figures" = "manual")),
                  selected = if (!is.null(mode) && mode %in% c("pipette", "manual")) mode
                             else character(0),
                  width = "100%"),
     conditionalPanel(
       condition = mode_is("pipette"),
       if (length(groups) > 0) {
-        radioButtons(ns("dlg_group"), "Pipette group", choices = groups,
+        radioButtons(ns("dlg_group"), tr("Pipette group"), choices = groups,
                      selected = if (!is.null(group) && group %in% groups) group
                                 else if (length(groups) == 1) groups else character(0))
       } else {
         tags$div(class = "alert alert-warning py-1 px-2 small",
-                 "No pipette groups \u2014 volumes will be shown with 3 significant figures.")
+                 tr("No pipette groups \u2014 volumes will be shown with 3 significant figures."))
       },
       uiOutput(ns("dlg_pipettes_info"))
     ),
     conditionalPanel(
       condition = mode_is("manual"),
       fluidRow(
-        column(6, numericInput(ns("dlg_stock_sig"), "Stock volume",
+        column(6, numericInput(ns("dlg_stock_sig"), tr("Stock volume"),
                                value = stock_sig, min = 1, max = 10, step = 1)),
-        column(6, numericInput(ns("dlg_diluent_sig"), "Diluent volume",
+        column(6, numericInput(ns("dlg_diluent_sig"), tr("Diluent volume"),
                                value = diluent_sig, min = 1, max = 10, step = 1))
       )
     ),
@@ -155,7 +155,7 @@ volume_precision_dialog <- function(ns, tab_title, groups, stock_sig = 3, diluen
     # the button about 10 ms after it appears, which could come after the server
     # had already enabled it (valid preselected settings) and left it stuck.
     footer = tagAppendAttributes(
-      actionButton(ns("dlg_apply"), "Apply", class = "btn-primary"), disabled = NA)
+      actionButton(ns("dlg_apply"), tr("Apply"), class = "btn-primary"), disabled = NA)
   )
 }
 
@@ -221,9 +221,9 @@ volume_precision_server <- function(input, output, pipettes_db, tab_title = "",
     p <- enabled_pipettes(pipettes_db(), g)
     if (nrow(p) == 0) {
       return(tags$div(class = "alert alert-warning py-1 px-2 small",
-        "No pipettes enabled in this group \u2014 volumes will be shown with 3 significant figures."))
+        tr("No pipettes enabled in this group \u2014 volumes will be shown with 3 significant figures.")))
     }
-    tags$div(class = "small", tags$strong("Enabled: "), paste(p$name, collapse = ", "))
+    tags$div(class = "small", tags$strong(tr("Enabled:")), paste(p$name, collapse = ", "))
   })
 
   observeEvent(input$dlg_apply, {
@@ -277,14 +277,14 @@ volume_precision_server <- function(input, output, pipettes_db, tab_title = "",
     g <- current_group()
     if (is.null(g)) {
       return(tags$div(class = "alert alert-warning py-1 px-2 mt-2 mb-1 small",
-        "No pipette groups \u2014 volumes shown with 3 significant figures."))
+        tr("No pipette groups \u2014 volumes shown with 3 significant figures.")))
     }
     p <- enabled_pipettes(pipettes_db(), g)
     if (nrow(p) == 0) {
       return(tags$div(class = "alert alert-warning py-1 px-2 mt-2 mb-1 small",
-        "No pipettes enabled \u2014 volumes shown with 3 significant figures."))
+        tr("No pipettes enabled \u2014 volumes shown with 3 significant figures.")))
     }
-    tags$div(class = "small mt-1", tags$strong("Enabled: "),
+    tags$div(class = "small mt-1", tags$strong(tr("Enabled:")),
              paste(p$name, collapse = ", "))
   })
 

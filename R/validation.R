@@ -6,13 +6,13 @@
 #' Validate a positive numeric input
 validate_positive <- function(value, field_name) {
   if (is.null(value) || is.na(value)) {
-    return(list(ok = FALSE, msg = paste(field_name, "is required.")))
+    return(list(ok = FALSE, msg = tr("{field} is required.", field = tr(field_name))))
   }
   if (!is.numeric(value)) {
-    return(list(ok = FALSE, msg = paste(field_name, "must be a number.")))
+    return(list(ok = FALSE, msg = tr("{field} must be a number.", field = tr(field_name))))
   }
   if (value <= 0) {
-    return(list(ok = FALSE, msg = paste(field_name, "must be greater than zero.")))
+    return(list(ok = FALSE, msg = tr("{field} must be greater than zero.", field = tr(field_name))))
   }
   list(ok = TRUE, msg = NULL)
 }
@@ -21,7 +21,7 @@ validate_positive <- function(value, field_name) {
 validate_dilution_direction <- function(stock_internal, target_internal) {
   if (stock_internal <= target_internal) {
     return(list(ok = FALSE,
-                msg = "Stock concentration must be greater than target concentration (dilution is impossible)."))
+                msg = tr("Stock concentration must be greater than target concentration (dilution is impossible).")))
   }
   list(ok = TRUE, msg = NULL)
 }
@@ -32,9 +32,9 @@ validate_unit_compatibility <- function(unit1, unit2) {
     type1 <- get_conc_type(unit1)
     type2 <- get_conc_type(unit2)
     return(list(ok = FALSE,
-                msg = paste0("Incompatible units: ", unit1, " (", type1, ") vs ",
-                             unit2, " (", type2, "). ",
-                             "Use the MW-Based Preparation tab for mass \u2194 molar conversion.")))
+                msg = tr(paste("Incompatible units: {unit1} ({type1}) vs {unit2} ({type2}).",
+                               "Use the MW-Based Preparation tab for mass \u2194 molar conversion."),
+                         unit1 = unit1, type1 = tr(type1), unit2 = unit2, type2 = tr(type2))))
   }
   list(ok = TRUE, msg = NULL)
 }
@@ -46,16 +46,15 @@ pipetting_warnings <- function(volume_L) {
 
   if (vol_ul < 0.5) {
     warnings <- c(warnings,
-      paste0("Extremely small volume: ", sig3(vol_ul),
-             " \u00b5l. This is below typical pipette accuracy. Consider using a multi-step dilution."))
+      tr(paste("Extremely small volume: {vol} \u00b5l. This is below typical pipette accuracy.",
+               "Consider using a multi-step dilution."), vol = sig3(vol_ul)))
   } else if (vol_ul < 1) {
     warnings <- c(warnings,
-      paste0("Very small volume: ", sig3(vol_ul),
-             " \u00b5l. Use a calibrated pipette and verify accuracy."))
+      tr("Very small volume: {vol} \u00b5l. Use a calibrated pipette and verify accuracy.",
+         vol = sig3(vol_ul)))
   } else if (vol_ul < 2) {
     warnings <- c(warnings,
-      paste0("Small volume: ", sig3(vol_ul),
-             " \u00b5l. Ensure precise pipetting."))
+      tr("Small volume: {vol} \u00b5l. Ensure precise pipetting.", vol = sig3(vol_ul)))
   }
 
   warnings
@@ -79,11 +78,13 @@ validate_single_dilution <- function(stock_val, stock_unit, target_val, target_u
   if (length(errors) > 0) return(list(ok = FALSE, errors = errors, warnings = warnings))
 
   # Known units (a stock from the database may carry a hand-typed unit)
-  for (u in list(list(stock_unit, "Stock"), list(target_unit, "Target"))) {
+  for (u in list(
+    list(stock_unit, "Stock concentration unit '{unit}' is not recognised. Supported units: {units}."),
+    list(target_unit, "Target concentration unit '{unit}' is not recognised. Supported units: {units}.")
+  )) {
     if (get_conc_type(u[[1]]) == "unknown") {
       errors <- c(errors,
-        paste0(u[[2]], " concentration unit '", u[[1]] %||% "", "' is not recognised. ",
-               "Supported units: ", paste(ALL_CONC_UNITS, collapse = ", "), "."))
+        tr(u[[2]], unit = u[[1]] %||% "", units = paste(ALL_CONC_UNITS, collapse = ", ")))
     }
   }
   if (length(errors) > 0) return(list(ok = FALSE, errors = errors, warnings = warnings))
@@ -107,10 +108,10 @@ validate_single_dilution <- function(stock_val, stock_unit, target_val, target_u
 #' Validate MW value
 validate_mw <- function(mw_value) {
   if (is.null(mw_value) || is.na(mw_value)) {
-    return(list(ok = FALSE, msg = "Molecular weight is required for this calculation."))
+    return(list(ok = FALSE, msg = tr("Molecular weight is required for this calculation.")))
   }
   if (!is.numeric(mw_value) || mw_value <= 0) {
-    return(list(ok = FALSE, msg = "Molecular weight must be a positive number (Da or g/mol)."))
+    return(list(ok = FALSE, msg = tr("Molecular weight must be a positive number (Da or g/mol).")))
   }
   list(ok = TRUE, msg = NULL)
 }

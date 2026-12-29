@@ -146,7 +146,7 @@ enabled_pipettes <- function(pipettes_db, group = NULL) {
 #' Human-readable pipette label: "P20 (2–20 µl, step 0.02 µl)"
 pipette_label <- function(name, min_volume, max_volume, increment) {
   paste0(name, " (", num_plain(min_volume), "\u2013", num_plain(max_volume),
-         " \u00b5l, step ", num_plain(increment), " \u00b5l)")
+         " \u00b5l, ", tr("step"), " ", num_plain(increment), " \u00b5l)")
 }
 
 # --- Adding and editing --------------------------------------------------------
@@ -159,19 +159,19 @@ pipette_label <- function(name, min_volume, max_volume, increment) {
 add_pipette <- function(df, group, name, min_volume, max_volume, increment, replace = NULL) {
   bad <- function(x) length(x) != 1 || is.na(x) || x <= 0
   name <- trimws(name %||% "")
-  if (is.null(group)) return(list(error = "Create a pipette group first."))
-  if (!nzchar(name)) return(list(error = "Pipette name is required."))
+  if (is.null(group)) return(list(error = tr("Create a pipette group first.")))
+  if (!nzchar(name)) return(list(error = tr("Pipette name is required.")))
   if (bad(min_volume) || bad(max_volume) || bad(increment)) {
-    return(list(error = "Min volume, max volume and increment must be positive numbers."))
+    return(list(error = tr("Min volume, max volume and increment must be positive numbers.")))
   }
   if (max_volume <= min_volume) {
-    return(list(error = "Max volume must be greater than min volume."))
+    return(list(error = tr("Max volume must be greater than min volume.")))
   }
-  if (increment > max_volume) return(list(error = "Increment cannot exceed the max volume."))
+  if (increment > max_volume) return(list(error = tr("Increment cannot exceed the max volume.")))
   others <- if (is.null(replace)) df else df[-replace, , drop = FALSE]
   if (any(others$group == group & tolower(others$name) == tolower(name))) {
-    return(list(error = paste0("Pipette '", name, "' already exists in '", group,
-                               "'. Edit or remove it.")))
+    return(list(error = tr("Pipette '{name}' already exists in '{group}'. Edit or remove it.",
+                           name = name, group = group)))
   }
   row <- data.frame(group = group, name = name, min_volume = min_volume,
                     max_volume = max_volume, increment = increment,
@@ -264,7 +264,7 @@ default_precision <- function() {
 #' @return list(text, rounded_L, pipette (name or NULL), warning (character, maybe empty))
 format_volume_precise <- function(value_L, precision = NULL, role = "stock") {
   if (is.null(precision)) precision <- default_precision()
-  role_label <- if (role == "stock") "Stock volume" else "Diluent volume"
+  role_label <- tr(if (role == "stock") "Stock volume" else "Diluent volume")
 
   if (identical(precision$mode, "pipette")) {
     if (!is.finite(value_L) || value_L <= 0) {
@@ -275,17 +275,17 @@ format_volume_precise <- function(value_L, precision = NULL, role = "stock") {
     sel <- select_pipette(vol_ul, precision$pipettes)
     if (is.null(sel)) {
       return(list(text = format_volume(value_L), rounded_L = rounded_volume_L(value_L), pipette = NULL,
-                  warning = "No pipettes are enabled in the selected group: volumes shown with 3 significant figures."))
+                  warning = tr("No pipettes are enabled in the selected group: volumes shown with 3 significant figures.")))
     }
     warn <- character(0)
     if (sel$status == "below_min") {
-      warn <- paste0(role_label, " ", format_volume(value_L),
-                     " is below the range of the smallest enabled pipette (",
-                     sel$name, "). Consider a multi-step dilution.")
+      warn <- tr(paste("{role} {vol} is below the range of the smallest enabled pipette",
+                       "({pipette}). Consider a multi-step dilution."),
+                 role = role_label, vol = format_volume(value_L), pipette = sel$name)
     } else if (sel$status == "gap") {
-      warn <- paste0(role_label, " ", format_volume(value_L),
-                     " is not covered by any enabled pipette; ", sel$name,
-                     " precision used (several aspirations).")
+      warn <- tr(paste("{role} {vol} is not covered by any enabled pipette; {pipette} precision",
+                       "used (several aspirations)."),
+                 role = role_label, vol = format_volume(value_L), pipette = sel$name)
     }
     rounded_L <- rounded_increment_L(value_L, sel$increment)
     return(list(text = format_rounded_increment(rounded_L, sel$increment), rounded_L = rounded_L,
@@ -311,6 +311,7 @@ is_pipette_mode <- function(precision) {
 #' Instruction text of a result/recipe, with or without pipette names;
 #' a dilution series made from the recipe follows after an empty line
 recipe_text <- function(r, show_pipettes = TRUE) {
+  r <- localized(r)
   text <- if (isTRUE(show_pipettes) && !is.null(r$instruction_text_pipettes)) {
     r$instruction_text_pipettes
   } else {
@@ -327,7 +328,7 @@ recipe_text <- function(r, show_pipettes = TRUE) {
 #' `instruction_header` (list of parallel vectors `text` and `bold`)
 recipe_text_html <- function(r, show_pipettes = TRUE) {
   text <- recipe_text(r, show_pipettes)
-  h <- r$instruction_header
+  h <- localized(r)$instruction_header
   if (is.null(h)) return(HTML(htmltools::htmlEscape(text)))
   parts <- htmltools::htmlEscape(h$text)
   rest <- substring(text, nchar(paste(h$text, collapse = "")) + 1)

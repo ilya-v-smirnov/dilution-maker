@@ -7,6 +7,10 @@
 #' (diluent volume = final volume), in single and multi-step dilutions
 APPROX_DF_THRESHOLD <- 150
 
+#' Start of the warning about a negative diluent volume (the MW-Based tab
+#' shows it separately)
+NEGATIVE_DILUENT_WARNING <- "Negative diluent volume"
+
 # Unit conversion and taking an nth root can put an exact 150 just above it.
 above_approx_threshold <- function(df) {
   df > APPROX_DF_THRESHOLD * (1 + 16 * .Machine$double.eps)
@@ -42,7 +46,7 @@ calculate_single_dilution <- function(stock_val, stock_unit,
   vol_norm <- normalize_volume(final_vol, final_vol_unit)
 
   if (stock_norm$type != target_norm$type) {
-    stop("Stock and target concentrations must both be mass or both be molar.")
+    stop(tr("Stock and target concentrations must both be mass or both be molar."))
   }
   conc_type <- stock_norm$type  # mass or molar
 
@@ -79,32 +83,32 @@ calculate_single_dilution <- function(stock_val, stock_unit,
     warnings <- c(warnings, pipetting_warnings(stock_vol_L))
   }
   if (df > 1000) {
-    warnings <- c(warnings, "Very large dilution factor. Consider using the Multi-Step Planner.")
+    warnings <- c(warnings, tr("Very large dilution factor. Consider using the Multi-Step Planner."))
   }
   if (approximation_used) {
     # Do not print "150x > 150x" for a genuinely larger factor.
     shown_df <- if (signif(df, 3) == APPROX_DF_THRESHOLD) paste0(num_plain(df), "x") else format_df(df)
     warnings <- c(warnings,
-      paste0("Approximation used (DF = ", shown_df,
-             " > ", APPROX_DF_THRESHOLD, "x): stock volume is negligible relative to final volume."))
+      tr("Approximation used (DF = {df} > {limit}x): stock volume is negligible relative to final volume.",
+         df = shown_df, limit = APPROX_DF_THRESHOLD))
   }
   # Negative diluent volume → impossible dilution (stock < target)
   if (diluent_vol_L < 0) {
     warnings <- c(warnings,
-      paste0("Negative diluent volume (", format_volume(diluent_vol_L),
-             "): stock concentration is lower than target. ",
-             "Dilution is impossible \u2014 a more concentrated stock is required."))
+      paste0(tr(NEGATIVE_DILUENT_WARNING), " (", format_volume(diluent_vol_L), "): ",
+             tr("stock concentration is lower than target. Dilution is impossible \u2014 a more concentrated stock is required.")))
   }
 
   # Build instruction text (plain and with pipette names)
   target_conc_fmt <- paste0(num_plain(target_val), " ", target_unit)   # as entered
 
-  label <- if (nzchar(solution_name)) solution_name else "solution"
+  title <- if (nzchar(solution_name)) paste(target_conc_fmt, solution_name)
+           else tr("{conc} solution", conc = target_conc_fmt)
 
   build_instruction <- function(stock_vol_fmt, diluent_vol_fmt) {
     paste0(
-      target_conc_fmt, " ", label, " in ", diluent, "\n",
-      stock_vol_fmt, " stock + ", diluent_vol_fmt, " ", diluent,
+      title, " ", tr("in"), " ", diluent, "\n",
+      tr("{vol} stock", vol = stock_vol_fmt), " + ", diluent_vol_fmt, " ", diluent,
       " | DF: ", format_df(df)
     )
   }

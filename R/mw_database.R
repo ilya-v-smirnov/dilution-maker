@@ -315,7 +315,7 @@ lookup_substance_entry <- function(db, sheet, label) {
 validate_purity <- function(purity) {
   if (is.null(purity) || length(purity) == 0 || is.na(purity)) return(NULL)
   if (!is.numeric(purity) || purity <= 0 || purity > 100) {
-    return("Purity must be greater than 0 and not more than 100 (%).")
+    return(tr("Purity must be greater than 0 and not more than 100 (%)."))
   }
   NULL
 }
@@ -339,8 +339,8 @@ add_mw_entry <- function(df, sheet, substance, mw, supplier = "", purity = NA_re
                          cat = "", location = "", replace = NULL) {
   txt <- function(x) trimws(x %||% "")
   num <- function(x) if (length(x) == 1) as.numeric(x) else NA_real_
-  if (!nzchar(txt(substance))) return(list(error = "Substance name is required."))
-  if (is.na(num(mw)) || mw <= 0) return(list(error = "MW must be a positive number."))
+  if (!nzchar(txt(substance))) return(list(error = tr("Substance name is required.")))
+  if (is.na(num(mw)) || mw <= 0) return(list(error = tr("MW must be a positive number.")))
   row <- data.frame(substance = txt(substance), MW = num(mw), supplier = txt(supplier),
                     purity = num(purity), cat = txt(cat), location = txt(location),
                     stringsAsFactors = FALSE)
@@ -353,8 +353,8 @@ add_mw_entry <- function(df, sheet, substance, mw, supplier = "", purity = NA_re
   label <- sheet_labels(row)
   others <- if (is.null(replace)) df else df[-replace, , drop = FALSE]
   if (tolower(label) %in% tolower(sheet_labels(others))) {
-    return(list(error = paste0("'", label, "' already exists in ", sheet,
-                               ". Edit or remove the existing entry.")))
+    return(list(error = tr("'{name}' already exists in {database}. Edit or remove the existing entry.",
+                           name = label, database = tr(sheet))))
   }
   list(data = sort_mw_sheet(put_db_row(df, row, replace)), label = label)
 }
@@ -480,19 +480,19 @@ add_stock <- function(df, substance, date, conc, units, comments = "", replace =
                     conc = if (length(conc) == 1) as.numeric(conc) else NA_real_,
                     units = units %||% "", comments = trimws(comments %||% ""),
                     stringsAsFactors = FALSE)
-  if (!nzchar(row$substance)) return(list(error = "Substance name is required."))
-  if (!nzchar(row$date)) return(list(error = "Date is required for a stock entry."))
+  if (!nzchar(row$substance)) return(list(error = tr("Substance name is required.")))
+  if (!nzchar(row$date)) return(list(error = tr("Date is required for a stock entry.")))
   if (is.na(row$conc) || row$conc <= 0) {
-    return(list(error = "Concentration must be a positive number."))
+    return(list(error = tr("Concentration must be a positive number.")))
   }
   if (!row$units %in% ALL_CONC_UNITS) {
-    return(list(error = paste0("Unit '", row$units, "' is not recognised. Choose another unit.")))
+    return(list(error = tr("Unit '{unit}' is not recognised. Choose another unit.", unit = row$units)))
   }
   others <- if (is.null(replace)) df else df[-replace, , drop = FALSE]
   if (any(tolower(others$substance) == tolower(row$substance) &
           others$date == row$date & others$comments == row$comments)) {
-    return(list(error = paste("A stock with this substance, date and comments already exists.",
-                              "Edit or remove the existing entry.")))
+    return(list(error = tr(paste("A stock with this substance, date and comments already exists.",
+                                 "Edit or remove the existing entry."))))
   }
   list(data = sort_stocks(put_db_row(df, row, replace)),
        label = stock_variant_label(row$date, row$comments))

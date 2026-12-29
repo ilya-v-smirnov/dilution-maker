@@ -36,13 +36,13 @@ history_entries <- function(memory) {
     data.frame(
       id       = txt(r$memory_id),
       scenario = txt(r$scenario_type),
-      type     = lookup(RECIPE_SHORT_LABELS, txt(r$scenario_type), txt(r$scenario_type)),
+      type     = lookup(tr(RECIPE_SHORT_LABELS), txt(r$scenario_type), txt(r$scenario_type)),
       name     = trimws(txt(r$solution_name)),
       target   = amount(ip$target_concentration, ip$target_unit),
       volume   = amount(ip$final_volume, ip$final_volume_unit),
       medium   = trimws(txt(ip$diluent %||% ip$solvent)),
       series   = if (is.null(r$series)) "" else
-                   paste0("+ series of ", length(r$series$steps)),
+                   tr("+ series of {n}", n = length(r$series$steps)),
       saved_at = r$saved_at %||% as.POSIXct(NA),
       stringsAsFactors = FALSE
     )
@@ -158,8 +158,8 @@ history_panel_server <- function(id, memory) {
       counts <- table(factor(e$scenario, levels = names(RECIPE_SHORT_LABELS)))
       counts <- counts[counts > 0]
       tags$div(class = "small text-muted my-2",
-        tags$strong(paste0("Total: ", nrow(e))),
-        paste0(" \u00b7 ", paste0(RECIPE_SHORT_LABELS[names(counts)], " ", counts,
+        tags$strong(paste0(tr("Total"), ": ", nrow(e))),
+        paste0(" \u00b7 ", paste0(tr(RECIPE_SHORT_LABELS[names(counts)]), " ", counts,
                                    collapse = " \u00b7 ")))
     })
 
@@ -167,14 +167,14 @@ history_panel_server <- function(id, memory) {
       e <- entries()
       if (nrow(e) == 0) {
         return(tags$p(class = "text-muted",
-                      "Nothing saved yet. Use \u201cSave to Memory\u201d on a calculation tab."))
+                      tr("Nothing saved yet. Use \u201cSave to Memory\u201d on a calculation tab.")))
       }
       q <- tolower(trimws(input$filter %||% ""))
       e$num <- seq_len(nrow(e))
       if (nzchar(q)) {
         hay <- tolower(paste(e$name, e$target, e$volume, e$medium, e$type))
         e <- e[grepl(q, hay, fixed = TRUE), , drop = FALSE]
-        if (nrow(e) == 0) return(tags$p(class = "text-muted", "No matching results."))
+        if (nrow(e) == 0) return(tags$p(class = "text-muted", tr("No matching results.")))
       }
 
       newest_first <- !identical(input$order, "asc")
@@ -189,7 +189,7 @@ history_panel_server <- function(id, memory) {
             tags$span(
               tags$span(class = "history-num", paste0(x$num, ".")),
               if (nzchar(x$name)) tags$strong(x$name)
-              else tags$em(class = "text-muted", "(unnamed)")
+              else tags$em(class = "text-muted", tr("(unnamed)"))
             ),
             tags$small(class = "text-muted ms-2 text-nowrap",
                        if (is.na(x$saved_at)) "" else format(x$saved_at, "%H:%M:%S"))
@@ -199,7 +199,8 @@ history_panel_server <- function(id, memory) {
                                                    HISTORY_TYPE_CLASS[[x$scenario]] else "bg-secondary"),
                       x$type),
             details,
-            if (nzchar(x$medium)) tags$span(class = "text-muted", paste0(" in ", x$medium)),
+            if (nzchar(x$medium)) tags$span(class = "text-muted",
+                                            paste0(" ", tr("in {medium}", medium = tr_data(x$medium)))),
             if (nzchar(x$series)) tags$span(class = "badge bg-light text-dark border ms-1",
                                             x$series)
           )

@@ -75,37 +75,37 @@ entry_text <- function(x, default = "") if (length(x) == 0 || is.na(x)) default 
 # replaced by the first unit of the list; saving asks for a known one
 unit_field <- function(id, units, current) {
   if (!current %in% units) {
-    units <- c(setNames(current, if (nzchar(current)) current else "(not set)"), units)
+    units <- c(setNames(current, if (nzchar(current)) current else tr("(not set)")), units)
   }
   selectInput(id, "\u00a0", choices = units, selected = current)
 }
 
 substance_name_field <- function(ns, p, v = list()) {
-  textInput(ns(paste0(p, "substance")), "Substance name", value = entry_text(v$substance),
-            placeholder = "e.g. NaCl", width = "100%")
+  textInput(ns(paste0(p, "substance")), tr("Substance name"), value = entry_text(v$substance),
+            placeholder = tr("e.g. NaCl"), width = "100%")
 }
 
 # All volumes in µl
 pipette_fields <- function(ns, p, v = list()) {
   id <- function(x) ns(paste0(p, "pip_", x))
   tagList(
-    textInput(id("name"), "Pipette name", value = entry_text(v$name), placeholder = "e.g. P20",
+    textInput(id("name"), tr("Pipette name"), value = entry_text(v$name), placeholder = tr("e.g. P20"),
               width = "100%"),
     fluidRow(
-      column(6, numericInput(id("min"), "Min volume (\u00b5l)",
+      column(6, numericInput(id("min"), tr("Min volume (\u00b5l)"),
                              value = v$min_volume %||% NA_real_, min = 0, step = 0.1,
                              width = "100%")),
-      column(6, numericInput(id("max"), "Max volume (\u00b5l)",
+      column(6, numericInput(id("max"), tr("Max volume (\u00b5l)"),
                              value = v$max_volume %||% NA_real_, min = 0, step = 0.1,
                              width = "100%"))
     ),
-    numericInput(id("inc"), "Increment (\u00b5l)",
+    numericInput(id("inc"), tr("Increment (\u00b5l)"),
                  value = v$increment %||% NA_real_, min = 0, step = 0.001, width = "100%")
   )
 }
 
 mw_field <- function(ns, p, v = list()) {
-  numericInput(ns(paste0(p, "mw")), "Molecular weight (Da)",
+  numericInput(ns(paste0(p, "mw")), tr("Molecular weight (Da)"),
                value = v$MW %||% NA_real_, min = 0, step = 0.01, width = "100%")
 }
 
@@ -113,34 +113,34 @@ mw_field <- function(ns, p, v = list()) {
 custom_substance_fields <- function(ns, p, v = list()) {
   id <- function(x) ns(paste0(p, x))
   tagList(
-    textInput(id("supplier"), "Supplier (optional)", value = entry_text(v$supplier),
-              placeholder = "e.g. Merck", width = "100%"),
+    textInput(id("supplier"), tr("Supplier (optional)"), value = entry_text(v$supplier),
+              placeholder = tr("e.g. Merck"), width = "100%"),
     fluidRow(
-      column(6, numericInput(id("purity"), "Purity, % (optional)",
+      column(6, numericInput(id("purity"), tr("Purity, % (optional)"),
                              value = v$purity %||% NA_real_, min = 0, max = 100, step = 0.1,
                              width = "100%")),
-      column(6, textInput(id("cat"), "Cat# (optional)", value = entry_text(v$cat),
-                          placeholder = "e.g. E5134", width = "100%"))
+      column(6, textInput(id("cat"), tr("Cat# (optional)"), value = entry_text(v$cat),
+                          placeholder = tr("e.g. E5134"), width = "100%"))
     ),
-    textInput(id("location"), "Location (optional)", value = entry_text(v$location),
-              placeholder = "e.g. room 12, shelf 3", width = "100%"),
+    textInput(id("location"), tr("Location (optional)"), value = entry_text(v$location),
+              placeholder = tr("e.g. room 12, shelf 3"), width = "100%"),
     tags$small(class = "text-muted d-block mb-2",
-      "Empty purity is treated as 100%. The mass to weigh is corrected for purity.")
+      tr("Empty purity is treated as 100%. The mass to weigh is corrected for purity."))
   )
 }
 
 stock_fields <- function(ns, p, v = list(units = "mg/ml")) {
   id <- function(x) ns(paste0(p, x))
   tagList(
-    textInput(id("date"), "Date", value = entry_text(v$date), placeholder = "e.g. 12.10.2025",
+    textInput(id("date"), tr("Date"), value = entry_text(v$date), placeholder = tr("e.g. 12.10.2025"),
               width = "100%"),
     fluidRow(
-      column(8, numericInput(id("conc"), "Concentration",
+      column(8, numericInput(id("conc"), tr("Concentration"),
                              value = v$conc %||% NA_real_, min = 0, step = 0.01, width = "100%")),
       column(4, unit_field(id("units"), ALL_CONC_UNITS, entry_text(v$units)))
     ),
-    textInput(id("comments"), "Comments (optional)", value = entry_text(v$comments),
-              placeholder = "e.g. AF647 DOL 1.67", width = "100%")
+    textInput(id("comments"), tr("Comments (optional)"), value = entry_text(v$comments),
+              placeholder = tr("e.g. AF647 DOL 1.67"), width = "100%")
   )
 }
 
@@ -149,24 +149,24 @@ liquid_stock_fields <- function(ns, p, v = list(units = "M", solvent = "water"))
   id <- function(x) ns(paste0(p, "liq_", x))
   tagList(
     fluidRow(
-      column(8, numericInput(id("conc"), "Concentration",
+      column(8, numericInput(id("conc"), tr("Concentration"),
                              value = v$conc %||% NA_real_, min = 0, step = 0.01, width = "100%")),
       column(4, unit_field(id("units"), SOLUTION_CONC_UNITS, entry_text(v$units)))
     ),
     fluidRow(
-      column(8, textInput(id("solvent"), "Solvent", value = entry_text(v$solvent),
-                          placeholder = "e.g. water, DMSO", width = "100%")),
-      column(4, numericInput(id("ph"), "pH (optional)",
+      column(8, textInput(id("solvent"), tr("Solvent"), value = entry_text(v$solvent),
+                          placeholder = tr("e.g. water, DMSO"), width = "100%")),
+      column(4, numericInput(id("ph"), tr("pH (optional)"),
                              value = v$pH %||% NA_real_, min = 0, max = 14, step = 0.1,
                              width = "100%"))
     ),
-    textInput(id("date"), "Date (optional)", value = entry_text(v$date),
-              placeholder = "e.g. 12.10.2025", width = "100%"),
-    textInput(id("comments"), "Comments (optional)", value = entry_text(v$comments),
-              placeholder = "e.g. fridge 2, shelf B", width = "100%"),
+    textInput(id("date"), tr("Date (optional)"), value = entry_text(v$date),
+              placeholder = tr("e.g. 12.10.2025"), width = "100%"),
+    textInput(id("comments"), tr("Comments (optional)"), value = entry_text(v$comments),
+              placeholder = tr("e.g. fridge 2, shelf B"), width = "100%"),
     tags$small(class = "text-muted d-block mb-2",
-      "Use the substance name as in Dry substances, so that buffer recipes ",
-      "can offer this stock instead of weighing.")
+      tr(paste("Use the substance name as in Dry substances, so that buffer recipes",
+               "can offer this stock instead of weighing.")))
   )
 }
 
@@ -176,7 +176,7 @@ liquid_stock_fields <- function(ns, p, v = list(units = "M", solvent = "water"))
 edit_entry_dialog <- function(ns, type, sheet, entry) {
   p <- "edit_"
   modalDialog(
-    title = paste("Edit entry \u2014", sheet),
+    title = paste(tr("Edit entry"), "\u2014", tr(sheet)),
     if (type != "pipettes") substance_name_field(ns, p, entry),
     switch(type,
       pipettes      = pipette_fields(ns, p, entry),
@@ -186,8 +186,8 @@ edit_entry_dialog <- function(ns, type, sheet, entry) {
               if ("purity" %in% names(entry)) custom_substance_fields(ns, p, entry))
     ),
     footer = tagList(
-      modalButton("Cancel"),
-      actionButton(ns("edit_save"), "Save Changes", class = "btn-success")
+      modalButton(tr("Cancel")),
+      actionButton(ns("edit_save"), tr("Save Changes"), class = "btn-success")
     ),
     easyClose = FALSE
   )
@@ -369,24 +369,26 @@ mw_database_server <- function(id, proteins_db, substances_db, stocks_db,
       info <- db_info()
       if (info$type == "pipettes") {
         g <- current_pip_group()
-        if (is.null(g)) "Pipettes (no groups)" else paste0("Pipettes \u2014 ", g)
+        if (is.null(g)) tr("Pipettes (no groups)") else paste(tr("Pipettes"), "\u2014", g)
       } else {
-        info$sheet
+        tr(info$sheet)
       }
     })
 
     output$current_db_table <- renderTable({
       df <- current_df()
-      if (is.null(df) || nrow(df) == 0) return(data.frame(Note = "No entries."))
+      if (is.null(df) || nrow(df) == 0) {
+        return(tr_columns(data.frame(Note = tr("No entries."))))
+      }
       out <- df
       if (db_info()$type == "pipettes") {
         for (col in c("min_volume", "max_volume", "increment")) {
           out[[col]] <- vapply(out[[col]], num_plain, character(1))
         }
-        out$enabled <- ifelse(out$enabled, "Yes", "No")
+        out$enabled <- ifelse(out$enabled, tr("Yes"), tr("No"))
         names(out) <- c("name", "min_volume, \u00b5l", "max_volume, \u00b5l",
                         "increment, \u00b5l", "enabled")
-        return(out)
+        return(tr_columns(out))
       }
       # Format each value on its own: format() on a whole column pads every
       # number to the same width and decimals ("58.44" -> "   58.44")
@@ -402,11 +404,11 @@ mw_database_server <- function(id, proteins_db, substances_db, stocks_db,
       }
       if ("conc" %in% names(out)) out$conc <- fmt_each(out$conc)
       if ("pH" %in% names(out)) out$pH <- fmt_each(out$pH)
-      out
+      tr_columns(out)
     }, striped = TRUE, hover = TRUE, width = "100%")
 
     output$entry_label <- renderText({
-      if (db_info()$type == "pipettes") "Pipette" else "Substance"
+      tr(if (db_info()$type == "pipettes") "Pipette" else "Substance")
     })
 
     # ---- Entry selector (edit / remove) --------------------------------------
@@ -468,7 +470,7 @@ mw_database_server <- function(id, proteins_db, substances_db, stocks_db,
     commit <- function(save, db, new_db, what) {
       ok <- try(save(new_db), silent = TRUE)
       if (inherits(ok, "try-error")) {
-        return(notify_error(paste0("Could not save ", what, " file: ",
+        return(notify_error(paste0(tr("Could not save the file:"), " ", tr(what), ". ",
                                    attr(ok, "condition")$message)))
       }
       db(new_db)
@@ -478,7 +480,7 @@ mw_database_server <- function(id, proteins_db, substances_db, stocks_db,
     commit_pipettes <- function(df, msg, groups = isolate(pipettes_db()$groups)) {
       new_db <- list(data = sort_pipettes(df, groups), groups = groups,
                      sheet_name = "Pipettes")
-      ok <- commit(function(x) save_pipettes_db(x, data_dir), pipettes_db, new_db, "pipettes")
+      ok <- commit(function(x) save_pipettes_db(x, data_dir), pipettes_db, new_db, "Pipettes")
       if (ok && !is.null(msg)) showNotification(msg, type = "message", duration = 2)
       ok
     }
@@ -498,10 +500,11 @@ mw_database_server <- function(id, proteins_db, substances_db, stocks_db,
       switch(info$type,
         pipettes = commit_pipettes(df, NULL),
         stocks = commit(function(x) save_stocks_db(x, data_dir), stocks_db,
-                        list(data = sort_stocks(df), sheet_name = "Available stocks"), "stocks"),
+                        list(data = sort_stocks(df), sheet_name = "Available stocks"),
+                        "Available stocks"),
         liquid_stocks = commit(function(x) save_liquid_stocks_db(x, data_dir), liquid_stocks_db,
                                list(data = sort_liquid_stocks(df),
-                                    sheet_name = LIQUID_STOCKS_SHEET), "liquid stocks"),
+                                    sheet_name = LIQUID_STOCKS_SHEET), LIQUID_STOCKS_SHEET),
         {
           is_subst <- info$type == "substances"
           rv <- if (is_subst) substances_db else proteins_db
@@ -570,10 +573,11 @@ mw_database_server <- function(id, proteins_db, substances_db, stocks_db,
 
       showNotification(
         switch(info$type,
-          pipettes = paste0("Pipette '", res$label, "' added to '", current_pip_group(), "'."),
-          stocks = "Stock entry added.",
-          liquid_stocks = "Liquid stock added.",
-          paste0("Added '", res$label, "' to ", info$sheet, ".")),
+          pipettes = tr("Pipette '{name}' added to '{group}'.",
+                        name = res$label, group = current_pip_group()),
+          stocks = tr("Stock entry added."),
+          liquid_stocks = tr("Liquid stock added."),
+          tr("Added '{name}' to {database}.", name = res$label, database = tr(info$sheet))),
         type = "message", duration = 2)
     })
 
@@ -584,7 +588,7 @@ mw_database_server <- function(id, proteins_db, substances_db, stocks_db,
     observeEvent(input$edit_btn, {
       info <- db_info()
       idx <- find_entry(info, input$entry, input$entry_variant)
-      if (is.na(idx)) return(notify_error("Select an entry to edit."))
+      if (is.na(idx)) return(notify_error(tr("Select an entry to edit.")))
       editing <<- list(info = info, entry = input$entry, variant = input$entry_variant)
       showModal(edit_entry_dialog(session$ns, info$type, info$sheet,
                                   entry_table(info)[idx, , drop = FALSE]))
@@ -598,18 +602,22 @@ mw_database_server <- function(id, proteins_db, substances_db, stocks_db,
       if (info$type == "proteins") {
         n <- sum(stocks_db()$data$substance == old)
         if (n == 0 || any(same(proteins_db()$all$substance, old))) return(NULL)
-        return(paste0(n, " entr", if (n == 1) "y" else "ies", " in Available stocks still use",
-                      if (n == 1) "s" else "", " the name '", old, "'. Rename it there too, ",
-                      "so that MW-Based Preparation can find the stock."))
+        return(tr(if (n == 1) {
+          paste("1 entry in Available stocks still uses the name '{name}'. Rename it there too,",
+                "so that MW-Based Preparation can find the stock.")
+        } else {
+          paste("{n} entries in Available stocks still use the name '{name}'. Rename it there too,",
+                "so that MW-Based Preparation can find the stock.")
+        }, n = n, name = old))
       }
       if (info$type %in% c("substances", "liquid_stocks")) {
         left <- if (info$type == "substances") substances_db()$all$substance
                 else liquid_stocks_db()$data$substance
         used <- recipes_using_substance(buffer_recipes_db(), old)
         if (length(used) == 0 || any(same(left, old))) return(NULL)
-        return(paste0("Buffer recipes still use the name '", old, "': ",
-                      paste(used, collapse = ", "), ". Rename it there too, ",
-                      "so that they can find this entry."))
+        return(tr(paste("Buffer recipes still use the name '{name}': {recipes}. Rename it there too,",
+                        "so that they can find this entry."),
+                  name = old, recipes = paste(used, collapse = ", ")))
       }
       NULL
     }
@@ -620,7 +628,7 @@ mw_database_server <- function(id, proteins_db, substances_db, stocks_db,
       idx <- find_entry(info, editing$entry, editing$variant)
       if (is.na(idx)) {
         removeModal()
-        return(notify_error("The entry no longer exists."))
+        return(notify_error(tr("The entry no longer exists.")))
       }
       old <- entry_table(info)[idx, , drop = FALSE]
       res <- table_with_form(info, "edit_", replace = idx)
@@ -644,7 +652,7 @@ mw_database_server <- function(id, proteins_db, substances_db, stocks_db,
       editing <<- NULL
       removeModal()
       saved <- if (has_variants) paste0(new_name, ", ", res$label) else res$label
-      showNotification(paste0("'", saved, "' saved."), type = "message", duration = 2)
+      showNotification(tr("'{name}' saved.", name = saved), type = "message", duration = 2)
       if (info$type != "pipettes") {
         warning <- rename_warning(info, old$substance, new_name)
         if (!is.null(warning)) showNotification(warning, type = "warning", duration = 12)
@@ -655,15 +663,16 @@ mw_database_server <- function(id, proteins_db, substances_db, stocks_db,
     observeEvent(input$remove_btn, {
       info <- db_info()
       idx <- find_entry(info, input$entry, input$entry_variant)
-      if (is.na(idx)) return(notify_error("Select an entry to remove."))
+      if (is.na(idx)) return(notify_error(tr("Select an entry to remove.")))
       if (!commit_table(info, entry_table(info)[-idx, , drop = FALSE])) return()
       showNotification(
         switch(info$type,
-          pipettes = paste0("Pipette '", input$entry, "' removed from '",
-                            current_pip_group(), "'."),
-          stocks = "Stock entry removed.",
-          liquid_stocks = "Liquid stock removed.",
-          paste0("Removed '", input$entry, "' from ", info$sheet, ".")),
+          pipettes = tr("Pipette '{name}' removed from '{group}'.",
+                        name = input$entry, group = current_pip_group()),
+          stocks = tr("Stock entry removed."),
+          liquid_stocks = tr("Liquid stock removed."),
+          tr("Removed '{name}' from {database}.", name = input$entry,
+             database = tr(info$sheet))),
         type = "message", duration = 2)
     })
 
@@ -672,16 +681,16 @@ mw_database_server <- function(id, proteins_db, substances_db, stocks_db,
       gname <- trimws(input$new_group_name %||% "")
       groups <- pipettes_db()$groups
       if (!nzchar(gname)) {
-        showNotification("Group name is required.", type = "error", duration = 3)
+        showNotification(tr("Group name is required."), type = "error", duration = 3)
         return()
       }
       if (tolower(gname) %in% tolower(groups)) {
-        showNotification(paste0("Group '", gname, "' already exists."),
+        showNotification(tr("Group '{name}' already exists.", name = gname),
                          type = "error", duration = 3)
         return()
       }
       pending_group <<- gname
-      if (commit_pipettes(pipettes_db()$data, paste0("Group '", gname, "' created."),
+      if (commit_pipettes(pipettes_db()$data, tr("Group '{name}' created.", name = gname),
                           groups = c(groups, gname))) {
         updateTextInput(session, "new_group_name", value = "")
       } else {
@@ -694,13 +703,13 @@ mw_database_server <- function(id, proteins_db, substances_db, stocks_db,
       if (is.null(grp)) return()
       n <- sum(pipettes_db()$data$group == grp)
       showModal(modalDialog(
-        title = "Delete pipette group",
-        paste0("Delete group '", grp, "'",
-               if (n > 0) paste0(" and its ", n, " pipette(s)") else "",
-               "? This cannot be undone."),
+        title = tr("Delete pipette group"),
+        if (n > 0) tr("Delete group '{name}' and its {n} pipette(s)? This cannot be undone.",
+                      name = grp, n = n)
+        else tr("Delete group '{name}'? This cannot be undone.", name = grp),
         footer = tagList(
-          modalButton("Cancel"),
-          actionButton(session$ns("confirm_delete_group"), "Delete", class = "btn-danger")
+          modalButton(tr("Cancel")),
+          actionButton(session$ns("confirm_delete_group"), tr("Delete"), class = "btn-danger")
         ),
         easyClose = TRUE
       ))
@@ -714,7 +723,7 @@ mw_database_server <- function(id, proteins_db, substances_db, stocks_db,
       groups <- setdiff(pipettes_db()$groups, grp)
       pending_group <<- if (length(groups) > 0) groups[1] else NULL
       commit_pipettes(df[df$group != grp, , drop = FALSE],
-                      paste0("Group '", grp, "' deleted."), groups = groups)
+                      tr("Group '{name}' deleted.", name = grp), groups = groups)
     })
 
     # ---- Enabled pipettes (selected group) ----------------------------------

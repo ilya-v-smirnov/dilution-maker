@@ -267,7 +267,7 @@ recipe_editor_server <- function(id, recipes_db, substances_db, liquid_stocks_db
     commit <- function(db, msg = NULL) {
       ok <- try(save_buffer_recipes_db(db, data_dir), silent = TRUE)
       if (inherits(ok, "try-error")) {
-        showNotification(paste("Could not save buffer recipes file:",
+        showNotification(paste(tr("Could not save buffer recipes file:"),
                                attr(ok, "condition")$message),
                          type = "error", duration = 6)
         return(FALSE)
@@ -301,19 +301,19 @@ recipe_editor_server <- function(id, recipes_db, substances_db, liquid_stocks_db
       if (!is.null(res$error)) return(fail(res$error))
       name <- trimws(input$group_name)
       pending$group <<- name
-      if (commit(res$db, paste0("Group '", name, "' created."))) {
+      if (commit(res$db, tr("Group '{name}' created.", name = name))) {
         updateTextInput(session, "group_name", value = "")
       }
     })
 
     observeEvent(input$rename_group, {
       g <- current_group()
-      if (is.null(g)) return(fail("No group to rename."))
+      if (is.null(g)) return(fail(tr("No group to rename.")))
       res <- rename_recipe_group(recipes_db(), g, input$group_name)
       if (!is.null(res$error)) return(fail(res$error))
       new <- trimws(input$group_name)
       pending$group <<- new
-      if (commit(res$db, paste0("Group renamed to '", new, "'."))) {
+      if (commit(res$db, tr("Group renamed to '{name}'.", name = new))) {
         updateTextInput(session, "group_name", value = "")
         updateSelectInput(session, "h_group", selected = new)
       }
@@ -324,12 +324,12 @@ recipe_editor_server <- function(id, recipes_db, substances_db, liquid_stocks_db
       if (is.null(g)) return()
       n <- sum(recipes_db()$recipes$group == g)
       showModal(modalDialog(
-        title = "Delete recipe group",
-        paste0("Delete group '", g, "'",
-               if (n > 0) paste0(" and its ", n, " recipe(s)") else "",
-               "? This cannot be undone."),
-        footer = tagList(modalButton("Cancel"),
-                         actionButton(session$ns("confirm_delete_group"), "Delete",
+        title = tr("Delete recipe group"),
+        if (n > 0) tr("Delete group '{name}' and its {n} recipe(s)? This cannot be undone.",
+                      name = g, n = n)
+        else tr("Delete group '{name}'? This cannot be undone.", name = g),
+        footer = tagList(modalButton(tr("Cancel")),
+                         actionButton(session$ns("confirm_delete_group"), tr("Delete"),
                                       class = "btn-danger")),
         easyClose = TRUE))
     })
@@ -338,7 +338,7 @@ recipe_editor_server <- function(id, recipes_db, substances_db, liquid_stocks_db
       removeModal()
       g <- current_group()
       if (is.null(g)) return()
-      commit(delete_recipe_group(recipes_db(), g)$db, paste0("Group '", g, "' deleted."))
+      commit(delete_recipe_group(recipes_db(), g)$db, tr("Group '{name}' deleted.", name = g))
     })
 
     # ---- Recipes of the selected group --------------------------------------
@@ -371,33 +371,33 @@ recipe_editor_server <- function(id, recipes_db, substances_db, liquid_stocks_db
     output$no_recipe <- renderUI({
       if (!is.null(current_recipe())) return(NULL)
       tags$div(class = "alert alert-info",
-        if (length(recipes_db()$groups) == 0) "Create a group, then add recipes to it."
-        else "Select a recipe, or type a name and press New.")
+        if (length(recipes_db()$groups) == 0) tr("Create a group, then add recipes to it.")
+        else tr("Select a recipe, or type a name and press New."))
     })
     observe(shinyjs::toggle("recipe_panel", condition = !is.null(current_recipe())))
 
     observeEvent(input$new_recipe, {
       g <- current_group()
-      if (is.null(g)) return(fail("Create a group first."))
+      if (is.null(g)) return(fail(tr("Create a group first.")))
       name <- trimws(input$recipe_name %||% "")
       res <- add_recipe(recipes_db(), recipe_header(name, g))
       if (!is.null(res$error)) return(fail(res$error))
       res$db <- set_recipe_items(res$db, name, recipe_item("qs"))
       pending$recipe <<- name
-      if (commit(res$db, paste0("Recipe '", name, "' created."))) {
+      if (commit(res$db, tr("Recipe '{name}' created.", name = name))) {
         updateTextInput(session, "recipe_name", value = "")
       }
     })
 
     observeEvent(input$clone_recipe, {
       r <- current_recipe()
-      if (is.null(r)) return(fail("Select a recipe to clone."))
+      if (is.null(r)) return(fail(tr("Select a recipe to clone.")))
       name <- trimws(input$recipe_name %||% "")
-      if (!nzchar(name)) name <- paste(r, "copy")
+      if (!nzchar(name)) name <- paste(r, tr("copy"))
       res <- clone_recipe(recipes_db(), r, name)
       if (!is.null(res$error)) return(fail(res$error))
       pending$recipe <<- name
-      if (commit(res$db, paste0("Recipe '", r, "' copied to '", name, "'."))) {
+      if (commit(res$db, tr("Recipe '{name}' copied to '{copy}'.", name = r, copy = name))) {
         updateTextInput(session, "recipe_name", value = "")
       }
     })
@@ -408,12 +408,12 @@ recipe_editor_server <- function(id, recipes_db, substances_db, liquid_stocks_db
       users <- unique(recipes_db()$items$recipe[recipes_db()$items$type == "component" &
                                                   recipes_db()$items$substance == r])
       showModal(modalDialog(
-        title = "Delete recipe",
-        paste0("Delete recipe '", r, "'? This cannot be undone."),
+        title = tr("Delete recipe"),
+        tr("Delete recipe '{name}'? This cannot be undone.", name = r),
         if (length(users) > 0) tags$p(class = "text-danger mt-2",
-          "It is used as a component of: ", paste(users, collapse = ", "), "."),
-        footer = tagList(modalButton("Cancel"),
-                         actionButton(session$ns("confirm_delete_recipe"), "Delete",
+          tr("It is used as a component of: {names}.", names = paste(users, collapse = ", "))),
+        footer = tagList(modalButton(tr("Cancel")),
+                         actionButton(session$ns("confirm_delete_recipe"), tr("Delete"),
                                       class = "btn-danger")),
         easyClose = TRUE))
     })
@@ -422,7 +422,7 @@ recipe_editor_server <- function(id, recipes_db, substances_db, liquid_stocks_db
       removeModal()
       r <- current_recipe()
       if (is.null(r)) return()
-      commit(delete_recipe(recipes_db(), r)$db, paste0("Recipe '", r, "' deleted."))
+      commit(delete_recipe(recipes_db(), r)$db, tr("Recipe '{name}' deleted.", name = r))
     })
 
     # ---- Recipe details -----------------------------------------------------
@@ -463,9 +463,9 @@ recipe_editor_server <- function(id, recipes_db, substances_db, liquid_stocks_db
     output$header_state <- renderUI({
       if (isTRUE(header_changed())) {
         tags$span(class = "text-warning fw-bold", icon("circle-exclamation"),
-                  " Unsaved changes")
+                  tr("Unsaved changes"))
       } else {
-        tags$span(class = "text-muted", icon("check"), " Saved")
+        tags$span(class = "text-muted", icon("check"), tr("Saved"))
       }
     })
 
@@ -477,7 +477,7 @@ recipe_editor_server <- function(id, recipes_db, substances_db, liquid_stocks_db
       if (!is.null(res$error)) return(fail(res$error))
       pending$group <<- h$group
       pending$recipe <<- h$recipe
-      commit(res$db, "Recipe details saved.")
+      commit(res$db, tr("Recipe details saved."))
     })
 
     # ---- Steps --------------------------------------------------------------
@@ -491,7 +491,7 @@ recipe_editor_server <- function(id, recipes_db, substances_db, liquid_stocks_db
       if (length(s) == 1 && !is.na(s) && s >= 1 && s <= nrow(items())) s else NA_integer_
     })
 
-    observeEvent(items(), {
+    observeEvent(list(items(), current_language()), {
       it <- items()
       n <- nrow(it)
       labels <- vapply(seq_len(n), function(i) paste0(i, ". ", recipe_item_label(it[i, ])),
@@ -558,8 +558,8 @@ recipe_editor_server <- function(id, recipes_db, substances_db, liquid_stocks_db
 
     observeEvent(input$step_delete, {
       s <- selected_step()
-      if (is.na(s)) return(fail("Select a step."))
-      save_items(delete_recipe_item(items(), s), step = max(s - 1, 1), msg = "Step deleted.")
+      if (is.na(s)) return(fail(tr("Select a step.")))
+      save_items(delete_recipe_item(items(), s), step = max(s - 1, 1), msg = tr("Step deleted."))
     })
 
     # Insert before the selected step (at the end when none is selected);
@@ -571,22 +571,22 @@ recipe_editor_server <- function(id, recipes_db, substances_db, liquid_stocks_db
                                 after = if (is.na(s)) NULL else s - 1)
       if (!is.null(res$error)) return(fail(res$error))
       save_items(res$items, step = if (is.na(s)) nrow(res$items) else s + 1,
-                 msg = "Step added.")
+                 msg = tr("Step added."))
     })
 
     observeEvent(input$append_step, {
       req(current_recipe())
       res <- insert_recipe_item(items(), item_from_form(input))
       if (!is.null(res$error)) return(fail(res$error))
-      save_items(res$items, step = nrow(res$items), msg = "Step added.")
+      save_items(res$items, step = nrow(res$items), msg = tr("Step added."))
     })
 
     observeEvent(input$update_step, {
       s <- selected_step()
-      if (is.na(s)) return(fail("Select a step."))
+      if (is.na(s)) return(fail(tr("Select a step.")))
       res <- update_recipe_item(items(), s, item_from_form(input))
       if (!is.null(res$error)) return(fail(res$error))
-      save_items(res$items, step = s, msg = "Step replaced.")
+      save_items(res$items, step = s, msg = tr("Step replaced."))
     })
 
     # ---- Add the solution to Liquid stocks -------------------------------------
@@ -612,34 +612,35 @@ recipe_editor_server <- function(id, recipes_db, substances_db, liquid_stocks_db
       factors <- recipe_factors(h)
       tagList(
         fluidRow(
-          column(4, spec_value_input(session$ns(stock_id("factor")), "Concentration factor", factors,
+          column(4, spec_value_input(session$ns(stock_id("factor")), tr("Concentration factor"), factors,
                                      kept("factor", factors, h$factor), "x")),
           if (!is.null(ph)) {
             column(4, spec_value_input(session$ns(stock_id("ph")), "pH", ph,
               kept("ph", ph, if (is.null(ph$error)) default_ph(ph, stock_ph_default()) else NA)))
           },
-          column(4, tags$p(tags$strong("Solvent:"), h$solvent))
+          column(4, tags$p(tags$strong(paste0(tr("Solvent"), ":")), h$solvent))
         ),
         if (length(forms) > 1) {
           s <- forms$substance
-          radioButtons(session$ns(stock_id("form")), "Record as",
+          radioButtons(session$ns(stock_id("form")), tr("Record as"),
             choices = setNames(c("substance", "recipe"), c(
-              paste0("stock of ", s$substance, " (concentration in ", s$units, ")"),
-              paste0(h$recipe, " (concentration in x)"))),
+              tr("stock of {name} (concentration in {unit})", name = s$substance, unit = s$units),
+              tr("{name} (concentration in {unit})", name = h$recipe, unit = "x"))),
             selected = isolate(input[[stock_id("form")]]) %||% "substance")
         })
     })
 
     observeEvent(input$to_stocks_btn, {
       h <- saved_header()
-      if (is.null(h)) return(fail("Select a recipe."))
+      if (is.null(h)) return(fail(tr("Select a recipe.")))
       # A single allowed value has no input; others must stay within the recipe
       chosen <- function(what, spec, name, suffix = "") {
         if (!is.null(spec$error)) return(list(error = spec$error))
         if (spec$kind == "value") return(list(value = spec$values))
         v <- suppressWarnings(as.numeric(input[[stock_id(what)]]))
         if (!spec_allows(spec, v)) {
-          return(list(error = paste0(name, " must be ", describe_spec(spec, suffix), ".")))
+          return(list(error = tr(paste(name, "must be {values}."),
+                                values = describe_spec(spec, suffix))))
         }
         list(value = v)
       }
@@ -658,18 +659,18 @@ recipe_editor_server <- function(id, recipes_db, substances_db, liquid_stocks_db
       new_db <- list(data = res$data, sheet_name = LIQUID_STOCKS_SHEET)
       saved <- try(save_liquid_stocks_db(new_db, data_dir), silent = TRUE)
       if (inherits(saved, "try-error")) {
-        return(fail(paste("Could not save liquid stocks file:", attr(saved, "condition")$message)))
+        return(fail(paste(tr("Could not save liquid stocks file:"), attr(saved, "condition")$message)))
       }
       liquid_stocks_db(new_db)
       updateTextInput(session, "stock_comments", value = "")
-      showNotification(paste0(s$substance, ", ", format_value_unit(s$conc, s$units),
-                              " added to Liquid stocks."), type = "message", duration = 3)
+      showNotification(tr("{name} added to Liquid stocks.",
+                          name = paste0(s$substance, ", ", format_value_unit(s$conc, s$units))), type = "message", duration = 3)
     })
 
     # Edit: copy the selected step into the form
     observeEvent(input$step_edit, {
       s <- selected_step()
-      if (is.na(s)) return(fail("Select a step."))
+      if (is.na(s)) return(fail(tr("Select a step.")))
       it <- items()[s, ]
       updateRadioButtons(session, "s_type", selected = it$type)
       if (it$type == "component") {

@@ -115,7 +115,7 @@ mw_based_server <- function(id, memory, mw_db, stocks_db, pipettes_db,
       db <- mw_db()
       sheet_names <- db$sheet_names
       choices <- setNames(sheet_names, sheet_names)
-      choices <- c(choices, "Manual entry" = "manual")
+      choices <- tr_choices(c(choices, "Manual entry" = "manual"))
       # Keep the user's current source when the DB is edited in another tab
       current <- isolate(input$mw_source)
       selected <- if (!is.null(current) && current %in% choices) current else sheet_names[1]
@@ -162,10 +162,10 @@ mw_based_server <- function(id, memory, mw_db, stocks_db, pipettes_db,
     output$mw_display <- renderUI({
       info <- current_mw()
       if (is.null(info$mw) || is.na(info$mw)) {
-        tags$div(class = "alert alert-info", "Select a substance or enter MW manually.")
+        tags$div(class = "alert alert-info", tr("Select a substance or enter MW manually."))
       } else {
         tags$div(class = "alert alert-success",
-          tags$strong(info$substance), ": MW = ", format(info$mw, big.mark = ","), " Da"
+          tags$strong(info$substance), ": ", tr("MW"), " = ", format(info$mw, big.mark = ","), " Da"
         )
       }
     })
@@ -190,19 +190,19 @@ mw_based_server <- function(id, memory, mw_db, stocks_db, pipettes_db,
       info <- current_mw()
       if (is.null(info$substance) || !nzchar(info$substance)) {
         return(tags$div(class = "alert alert-info text-muted small",
-          "Select a substance first."))
+          tr("Select a substance first.")))
       }
       v <- get_stock_variants(stocks_db(), info$substance)
       if (length(v$labels) == 0) {
         return(tags$div(class = "alert alert-warning small",
-          paste0("No stocks found for '", info$substance,
-                 "'. Add one in the Databases tab.")))
+          tr("No stocks found for '{name}'. Add one in the Databases tab.",
+             name = info$substance)))
       }
       s <- selected_stock()
       if (!is.null(s) && get_conc_type(s$units) == "unknown") {
         return(tags$div(class = "alert alert-danger small",
-          paste0("Stock concentration unit '", s$units, "' is not recognised. ",
-                 "Correct the stock in the Databases tab.")))
+          tr(paste("Stock concentration unit '{unit}' is not recognised.",
+                   "Correct the stock in the Databases tab."), unit = s$units)))
       }
       NULL
     })
@@ -267,7 +267,7 @@ mw_based_server <- function(id, memory, mw_db, stocks_db, pipettes_db,
     output$errors_ui <- renderUI({
       sr <- series()
       if (isTRUE(sr$ok)) return(NULL)
-      messages_alert(sr$errors, "Cannot calculate:", "alert-danger")
+      messages_alert(sr$errors, tr("Cannot calculate:"), "alert-danger")
     })
 
     results <- reactive({
@@ -287,7 +287,7 @@ mw_based_server <- function(id, memory, mw_db, stocks_db, pipettes_db,
 
       g <- sr$grid
       lapply(seq_len(nrow(g)), function(i) {
-        calculate_mw_based_preparation(
+        in_every_language(function() calculate_mw_based_preparation(
           substance         = effective_substance_label(),
           mw                = info$mw,
           mw_source         = info$source,
@@ -299,7 +299,7 @@ mw_based_server <- function(id, memory, mw_db, stocks_db, pipettes_db,
           final_vol_unit    = input$final_vol_unit,
           diluent           = input$diluent,
           precision         = prec
-        )
+        ))
       })
     })
 
@@ -321,23 +321,26 @@ mw_based_server <- function(id, memory, mw_db, stocks_db, pipettes_db,
         neg <- negative_labels()
         if (length(neg) == 0) return(NULL)
         what <- if (is_series(results())) {
-          paste0(" for ", paste(neg, collapse = "; "))
+          paste0(" ", tr("for"), " ", paste(neg, collapse = "; "))
         } else {
           paste0(" (", format_volume(results()[[1]]$steps[[1]]$diluent_volume_L), ")")
         }
         tags$div(class = "alert alert-danger",
-                 tags$strong("Impossible dilution: "),
-                 "diluent volume is negative", what,
-                 ". Stock concentration is lower than target \u2014 a more concentrated stock is required."
+                 tags$strong(tr("Impossible dilution:")),
+                 paste0(tr("diluent volume is negative"), what, "."),
+                 tr("Stock concentration is lower than target \u2014 a more concentrated stock is required.")
         )
     })
 
     output$warnings_ui <- renderUI({
       req(results())
       # Skip the negative-diluent warning here (already shown in red alert above)
-      w <- lapply(results(), function(r) r$warnings[!grepl("^Negative diluent volume", r$warnings)])
+      w <- lapply(results(), function(r) {
+        w <- localized(r)$warnings
+        w[!startsWith(w, tr(NEGATIVE_DILUENT_WARNING))]
+      })
       messages_alert(group_series_messages(w, series()$grid$label),
-                     "Warnings:", "alert-warning")
+                     tr("Warnings:"), "alert-warning")
     })
 
     output$details_table <- renderTable({
@@ -350,25 +353,25 @@ mw_based_server <- function(id, memory, mw_db, stocks_db, pipettes_db,
       vol_txt <- function(text, pipette) {
         if (show_pip) volume_with_pipette(list(text = text, pipette = pipette)) else text
       }
-      data.frame(
-        Parameter = c("Substance", "MW (Da)", "MW Source",
-                       "Dilution Factor", "Stock Volume", "Diluent Volume"),
+      tr_columns(data.frame(
+        Parameter = tr(c("Substance", "MW (Da)", "MW Source",
+                         "Dilution Factor", "Stock Volume", "Diluent Volume")),
         Value = c(
           res$input_parameters$substance,
           format(res$technical_metadata$mw, big.mark = ","),
-          res$technical_metadata$mw_source,
+          tr(res$technical_metadata$mw_source),
           format_df(s$dilution_factor),
           vol_txt(s$stock_volume_fmt, s$stock_pipette),
           vol_txt(s$diluent_volume_fmt, s$diluent_pipette)
         ),
         stringsAsFactors = FALSE
-      )
+      ))
     }, striped = TRUE, hover = TRUE, width = "100%")
 
     observeEvent(input$save_btn, {
       req(results())
       if (length(negative_labels()) > 0) {
-        showNotification("Impossible dilution \u2014 result not saved.",
+        showNotification(tr("Impossible dilution \u2014 result not saved."),
                          type = "error", duration = 4)
         return()
       }

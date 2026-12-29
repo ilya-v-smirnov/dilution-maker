@@ -29,12 +29,31 @@ APP_LOGO_CSS <- "
   .navbar .navbar-nav .nav-link { padding-left: 0.4rem; padding-right: 0.4rem; }
   .navbar .navbar-brand { font-size: 1.1rem; margin-right: 0.5rem; }
 }
-@media (min-width: 1200px) and (max-width: 1430px) {
+@media (min-width: 1200px) and (max-width: 1530px) {
   .navbar .navbar-nav .nav-link i { display: none; }
+}
+@media (min-width: 1200px) and (max-width: 1330px) {
+  .navbar .navbar-nav { font-size: 0.82rem; }
+  .navbar .navbar-nav .nav-link { padding-left: 0.3rem; padding-right: 0.3rem; }
+  .navbar .navbar-brand { font-size: 1rem; }
+}
+/* Russian tab names are longer */
+@media (min-width: 1200px) and (max-width: 1800px) {
+  html[lang=ru] .navbar .navbar-nav .nav-link i { display: none; }
+}
+@media (min-width: 1200px) and (max-width: 1430px) {
+  html[lang=ru] .navbar .navbar-nav { font-size: 0.8rem; }
+  html[lang=ru] .navbar .navbar-nav .nav-link { padding-left: 0.3rem; padding-right: 0.3rem; }
+  html[lang=ru] .navbar .navbar-brand { font-size: 1rem; }
+}
+@media (min-width: 1200px) and (max-width: 1330px) {
+  html[lang=ru] .navbar .navbar-nav { font-size: 0.75rem; }
+  html[lang=ru] .navbar .navbar-nav .nav-link { padding-left: 0.2rem; padding-right: 0.2rem; }
 }
 "
 
-# A function, so that every page load uses the current saved settings
+# A function, so that every page load uses the current saved settings.
+# The texts here are always English; language_script() translates the page
 ui <- function(req) {
   settings <- load_app_settings("data")
   ask <- function(tab) ask_precision_setting(settings, tab)
@@ -43,11 +62,12 @@ ui <- function(req) {
   tags$head(
     tags$style(HTML(SERIES_TOTAL_CSS)),
     tags$style(HTML(APP_LOGO_CSS)),
+    tags$style(HTML(LANGUAGE_CSS)),
     tags$link(rel = "icon", type = "image/svg+xml", href = "logo.svg"),
     tags$link(rel = "icon", type = "image/png", sizes = "32x32", href = "favicon-32.png"),
     tags$link(rel = "apple-touch-icon", href = "apple-touch-icon.png")
   ),
-  navbarPage(
+  add_language_switch(navbarPage(
     title = tags$span(class = "app-brand",
                       tags$img(src = "logo.svg", alt = "", class = "app-logo"),
                       "Lab Dilution Planner"),
@@ -107,10 +127,13 @@ ui <- function(req) {
       icon = icon("gear"),
       settings_ui("settings", settings)
     )
-  ),
+  )),
 
   # Slide-out history of saved results (right edge, over the page)
-  history_panel_ui("history")
+  history_panel_ui("history"),
+
+  # Translates the page; must come after everything above
+  language_script(settings$language)
   )
 }
 
@@ -119,6 +142,9 @@ ui <- function(req) {
 # ==============================================================================
 
 server <- function(input, output, session) {
+
+  # --- Interface language (buttons at the right end of the navbar) ---
+  language_server(input, session, data_dir = "data")
 
   # --- Databases as reactives (so updates propagate everywhere) ---
   proteins_db   <- reactiveVal(load_proteins_db("data"))

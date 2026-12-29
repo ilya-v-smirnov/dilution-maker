@@ -26,6 +26,7 @@ SERIES_HEADER <- "Dilution series:"
 #'   base_df, label); base_df is the dilution factor of the recipe solution
 #'   relative to the original stock (1 for a solution of a dry substance)
 series_stock_info <- function(r) {
+  r <- localized(r)
   ip <- r$input_parameters
   steps <- r$steps
   last <- if (length(steps) > 0) steps[[length(steps)]] else list()
@@ -46,20 +47,20 @@ series_stock_info <- function(r) {
       diluent = ip$solvent,
       base_df = 1),
     NULL)
-  if (is.null(info)) stop("This result cannot be used as the stock of a series.")
+  if (is.null(info)) stop(tr("This result cannot be used as the stock of a series."))
 
   norm <- normalize_concentration(ip$target_concentration, ip$target_unit)
   # Name of an unnamed solution
-  first_line <- if (identical(r$scenario_type, "dry_substance")) "substance"
-                else if (identical(r$scenario_type, "multistep_dilution"))
-                  paste("solution in", ip$diluent)   # its first line starts with the stock
-                else strsplit(r$instruction_text %||% "", "\n", fixed = TRUE)[[1]][1]
+  first_line <- if (identical(r$scenario_type, "dry_substance")) tr("substance")
+                else if (r$scenario_type %in% c("single_dilution", "multistep_dilution"))
+                  paste(tr("solution"), tr("in"), ip$diluent)   # their first line has concentrations
+                else strsplit(localized(r)$instruction_text %||% "", "\n", fixed = TRUE)[[1]][1]
   c(info, list(
     conc_val = ip$target_concentration,
     unit = ip$target_unit,
     conc_internal = norm$value,
     conc_type = norm$type,
-    label = clean_component_name(r$solution_name, first_line %||% "solution")
+    label = clean_component_name(r$solution_name, first_line %||% tr("solution"))
   ))
 }
 
@@ -68,10 +69,10 @@ series_stock_info <- function(r) {
 series_stock_choice_label <- function(r) {
   s <- tryCatch(series_stock_info(r), error = function(e) NULL)
   if (is.null(s)) return(NA_character_)
-  type <- unname(RECIPE_SHORT_LABELS[r$scenario_type]) %||% r$scenario_type
+  type <- unname(tr(RECIPE_SHORT_LABELS[r$scenario_type])) %||% r$scenario_type
   paste0(num_plain(s$conc_val), " ", s$unit, " ", s$label, " \u2014 ",
          format_volume(s$volume_L), " (", type,
-         if (!is.null(r$series)) ", has a series" else "", ")")
+         if (!is.null(r$series)) paste0(", ", tr("has a series")) else "", ")")
 }
 
 #' Saved recipes usable as a series stock: named vector memory_id -> label,
@@ -85,7 +86,7 @@ series_stock_choices <- function(memory) {
     labels <- vapply(recs, series_stock_choice_label, character(1))
     ok <- nzchar(ids) & !is.na(labels)
     if (!any(ok)) next
-    out[[scenario_display_name(sc)]] <- stats::setNames(ids[ok], labels[ok])
+    out[[tr(scenario_display_name(sc))]] <- stats::setNames(ids[ok], labels[ok])
   }
   out
 }
@@ -130,22 +131,22 @@ calculate_dilution_series <- function(stock_recipe, mode = c("factor", "targets"
   if (is.null(precision)) precision <- default_precision()
   stock <- series_stock_info(stock_recipe)
   diluent <- trimws(diluent %||% "")
-  if (!nzchar(diluent)) diluent <- stock$diluent %||% "diluent"
+  if (!nzchar(diluent)) diluent <- stock$diluent %||% tr("diluent")
 
   num_ok <- function(x) is.numeric(x) && length(x) == 1 && !is.na(x) && is.finite(x)
   if (!num_ok(volume) || volume <= 0) {
-    stop(if (mode == "factor") "Remaining volume must be greater than zero."
-         else "Minimum remaining volume must be greater than zero.")
+    stop(tr(if (mode == "factor") "Remaining volume must be greater than zero."
+            else "Minimum remaining volume must be greater than zero."))
   }
   vol_L <- normalize_volume(volume, volume_unit)$value
 
   if (mode == "factor") {
-    if (!num_ok(factor) || factor <= 1) stop("Dilution factor must be greater than 1.")
+    if (!num_ok(factor) || factor <= 1) stop(tr("Dilution factor must be greater than 1."))
     if (!num_ok(n_dilutions) || n_dilutions < 1 || n_dilutions != round(n_dilutions)) {
-      stop("Number of dilutions must be a whole number of at least 1.")
+      stop(tr("Number of dilutions must be a whole number of at least 1."))
     }
     if (n_dilutions > MAX_SERIES_SIZE) {
-      stop(paste0("Number of dilutions must not exceed ", MAX_SERIES_SIZE, "."))
+      stop(tr("Number of dilutions must not exceed {max}.", max = MAX_SERIES_SIZE))
     }
     unit <- stock$unit
     k <- seq_len(n_dilutions)
@@ -158,15 +159,17 @@ calculate_dilution_series <- function(stock_recipe, mode = c("factor", "targets"
     unit <- target_unit %||% stock$unit
     if (!nzchar(unit)) unit <- stock$unit
     if (get_conc_type(unit) != stock$conc_type) {
-      stop(paste0("Target concentrations must be ", stock$conc_type,
-                  " concentrations, like the stock (", stock$unit, ")."))
+      stop(tr(if (stock$conc_type == "molar")
+                "Target concentrations must be molar concentrations, like the stock ({unit})."
+              else "Target concentrations must be mass concentrations, like the stock ({unit}).",
+              unit = stock$unit))
     }
     if (!is.numeric(targets) || length(targets) == 0 || any(is.na(targets)) ||
         any(targets <= 0)) {
-      stop("Target concentrations must be positive numbers.")
+      stop(tr("Target concentrations must be positive numbers."))
     }
     if (length(targets) > MAX_SERIES_SIZE) {
-      stop(paste0("At most ", MAX_SERIES_SIZE, " target concentrations."))
+      stop(tr("At most {max} target concentrations.", max = MAX_SERIES_SIZE))
     }
     conc_internal <- vapply(targets, function(x) normalize_concentration(x, unit)$value,
                             numeric(1))
@@ -175,10 +178,10 @@ calculate_dilution_series <- function(stock_recipe, mode = c("factor", "targets"
     higher <- which(chain[-1] >= chain[-length(chain)] * (1 - rel_tol))
     if (length(higher) > 0) {
       i <- higher[1]
-      prev <- if (i == 1) paste0("the stock (", num_plain(stock$conc_val), " ", stock$unit, ")")
+      prev <- if (i == 1) paste0(tr("the stock"), " (", num_plain(stock$conc_val), " ", stock$unit, ")")
               else paste0(num_plain(targets[i - 1]), " ", unit)
-      stop(paste0("Target concentrations must decrease: ", num_plain(targets[i]), " ", unit,
-                  " is not lower than ", prev, "."))
+      stop(tr("Target concentrations must decrease: {conc} is not lower than {prev}.",
+              conc = paste(num_plain(targets[i]), unit), prev = prev))
     }
     n_dilutions <- length(targets)
     conc_vals <- targets
@@ -207,8 +210,8 @@ calculate_dilution_series <- function(stock_recipe, mode = c("factor", "targets"
   add_L <- vapply(adds, `[[`, numeric(1), "rounded_L")
   zero <- which(take_L <= 0 | add_L <= 0)
   if (length(zero)) {
-    stop(paste0("Dilution ", zero[1] + 1, ": a volume rounds to zero. ",
-                "Increase the volumes or change the precision."))
+    stop(tr("Dilution {n}: a volume rounds to zero. Increase the volumes or change the precision.",
+            n = zero[1] + 1))
   }
   prepared_L <- take_L + add_L
   next_L <- c(take_L[-1], 0)
@@ -216,9 +219,10 @@ calculate_dilution_series <- function(stock_recipe, mode = c("factor", "targets"
   short <- which(prepared_L < next_L * (1 - 1e-9))
   if (length(short)) {
     i <- short[1]
-    stop(paste0("After rounding, dilution ", i + 1, " makes ", format_volume(prepared_L[i]),
-                " but dilution ", i + 2, " takes ", takes[[i + 1]]$text,
-                ". Increase the volumes or change the precision."))
+    stop(tr(paste("After rounding, dilution {n} makes {made} but dilution {next_n} takes {taken}.",
+                  "Increase the volumes or change the precision."),
+            n = i + 1, made = format_volume(prepared_L[i]), next_n = i + 2,
+            taken = takes[[i + 1]]$text))
   }
 
   # Enough stock for the first transfer plus the remaining volume? The
@@ -226,19 +230,19 @@ calculate_dilution_series <- function(stock_recipe, mode = c("factor", "targets"
   stock_required_L <- take_L[1] + vol_L
   stock_available_L <- stock$volume_L
   if (stock_available_L < take_L[1] * (1 - 1e-9)) {
-    stop(paste0(
-      "Not enough stock solution: ", format_volume(stock_available_L), " prepared, but ",
-      "dilution 2 alone takes ", takes[[1]]$text, ". ",
-      "Prepare more stock or reduce the volumes of the series."))
+    stop(tr(paste(
+      "Not enough stock solution: {have} prepared, but dilution 2 alone takes {taken}.",
+      "Prepare more stock or reduce the volumes of the series."),
+      have = format_volume(stock_available_L), taken = takes[[1]]$text))
   }
   insufficient <- stock_available_L < stock_required_L * (1 - 1e-9)
   if (insufficient && !isTRUE(ignore_insufficient)) {
-    stop(paste0(
-      "Not enough stock solution: ", format_volume(stock_available_L), " prepared, but ",
-      format_volume(stock_required_L), " is needed (", takes[[1]]$text,
-      " for dilution 2 + ", format_volume(vol_L), " to remain). ",
-      "Prepare more stock, or tick \u201cIgnore insufficient stock volume\u201d ",
-      "if the stock is only an intermediate solution."))
+    stop(tr(paste(
+      "Not enough stock solution: {have} prepared, but {needed} is needed ({taken} for dilution 2",
+      "+ {remain} to remain). Prepare more stock, or tick \u201cIgnore insufficient stock",
+      "volume\u201d if the stock is only an intermediate solution."),
+      have = format_volume(stock_available_L), needed = format_volume(stock_required_L),
+      taken = takes[[1]]$text, remain = format_volume(vol_L)))
   }
 
   # Displayed volumes and warnings
@@ -256,9 +260,11 @@ calculate_dilution_series <- function(stock_recipe, mode = c("factor", "targets"
   })
   for (s in steps) {
     if (s$left_L < vol_L * (1 - 1e-9)) {
-      warnings <- c(warnings, paste0("Dilution ", s$number, ": after rounding, ",
-        format_volume_sig(s$left_L, 10), " remains, below the requested ",
-        format_volume_sig(vol_L, 10), ". Increase the volumes or change the precision."))
+      warnings <- c(warnings, tr(paste(
+        "Dilution {n}: after rounding, {left} remains, below the requested {wanted}.",
+        "Increase the volumes or change the precision."),
+        n = s$number, left = format_volume_sig(s$left_L, 10),
+        wanted = format_volume_sig(vol_L, 10)))
     }
     if (is_pipette_mode(precision)) {
       warnings <- c(warnings, s$transfer_fv$warning, s$diluent_fv$warning)
@@ -267,9 +273,9 @@ calculate_dilution_series <- function(stock_recipe, mode = c("factor", "targets"
     }
   }
   if (insufficient) {
-    warnings <- c(warnings, paste0(
-      "Stock volume check ignored: ", format_volume(stock_available_L), " prepared, ",
-      format_volume(stock_required_L), " needed (stock used as an intermediate)."))
+    warnings <- c(warnings, tr(
+      "Stock volume check ignored: {have} prepared, {needed} needed (stock used as an intermediate).",
+      have = format_volume(stock_available_L), needed = format_volume(stock_required_L)))
   }
   warnings <- unique(warnings[nzchar(warnings)])
 
@@ -305,8 +311,9 @@ calculate_dilution_series <- function(stock_recipe, mode = c("factor", "targets"
 
 #' Text block of a series ("Dilution series:" and one line per solution)
 dilution_series_text <- function(series, show_pipettes = TRUE) {
+  series <- localized(series)
   lines <- if (isTRUE(show_pipettes)) series$lines_pipettes else series$lines
-  paste(c(SERIES_HEADER, lines), collapse = "\n")
+  paste(c(tr(SERIES_HEADER), lines), collapse = "\n")
 }
 
 #' Store a series in its stock recipe (replaces an earlier series)
@@ -320,7 +327,7 @@ attach_series <- function(memory, memory_id, series) {
       return(memory)
     }
   }
-  stop("The stock result is no longer in memory.")
+  stop(tr("The stock result is no longer in memory."))
 }
 
 #' Remove the series of a recipe
@@ -338,12 +345,12 @@ remove_series <- function(memory, memory_id) {
 
 #' Warnings of a recipe including those of its series
 recipe_warnings <- function(r) {
-  unique(c(r$warnings, r$series$warnings))
+  unique(c(localized(r)$warnings, localized(r$series)$warnings))
 }
 
 #' Details table of a series (UI)
 dilution_series_table <- function(series) {
-  data.frame(
+  tr_columns(data.frame(
     `#` = vapply(series$steps, function(s) paste0(s$number, ")"), character(1)),
     Concentration = vapply(series$steps, function(s) paste(s$conc_text, series$unit),
                            character(1)),
@@ -354,5 +361,5 @@ dilution_series_table <- function(series) {
     `Step DF` = vapply(series$steps, function(s) format_df(s$step_df), character(1)),
     DF = vapply(series$steps, function(s) format_df(s$dilution_factor), character(1)),
     check.names = FALSE, stringsAsFactors = FALSE
-  )
+  ))
 }
