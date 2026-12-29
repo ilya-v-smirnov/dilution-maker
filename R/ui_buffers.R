@@ -112,12 +112,12 @@ buffers_server <- function(id, memory, recipes_db, substances_db, liquid_stocks_
     output$recipe_info <- renderUI({
       if (nrow(recipes_db()$recipes) == 0) {
         return(tags$div(class = "alert alert-info mb-0",
-          "No recipes yet. Write one in Databases \u2192 Buffer recipes."))
+          tr("No recipes yet. Write one in Databases \u2192 Buffer recipes.")))
       }
       h <- header()
       tags$div(class = "small text-muted",
-        if (nzchar(h$description)) tags$div(h$description),
-        if (nzchar(h$source)) tags$div("Source: ", h$source))
+        if (nzchar(h$description)) tags$div(tr_data(h$description)),
+        if (nzchar(h$source)) tags$div(paste0(tr("Source"), ": ", h$source)))
     })
 
     # Another recipe starts with its own default volume
@@ -140,14 +140,14 @@ buffers_server <- function(id, memory, recipes_db, substances_db, liquid_stocks_
       it <- items()
       sol <- solvent_sources(h, dbs(), input$mode)
       tagList(
-        spec_input(recipe_id("factor"), "Concentration factor", recipe_factors(h), h$factor, "x"),
+        spec_input(recipe_id("factor"), tr("Concentration factor"), recipe_factors(h), h$factor, "x"),
         lapply(which(it$type == "ph"), function(i) {
           spec <- parse_ph_targets(it$ph_targets[i])
           spec_input(recipe_id("ph", i), "pH", spec,
                      if (is.null(spec$error)) default_ph(spec, it$ph_default[i]) else NA)
         }),
-        if (length(sol) > 1) source_input(recipe_id("solvent"), "Solvent", sol)
-        else tags$p(class = "mb-0", tags$strong("Solvent:"), h$solvent)
+        if (length(sol) > 1) source_input(recipe_id("solvent"), tr("Solvent"), sol)
+        else tags$p(class = "mb-0", tags$strong(paste0(tr("Solvent"), ":")), tr_data(h$solvent))
       )
     })
 
@@ -173,17 +173,17 @@ buffers_server <- function(id, memory, recipes_db, substances_db, liquid_stocks_
       it <- items()
       src <- sources()
       comp <- which(it$type == "component")
-      if (length(comp) == 0) return(tags$p(class = "text-muted", "The recipe has no components."))
+      if (length(comp) == 0) return(tags$p(class = "text-muted", tr("The recipe has no components.")))
       lapply(comp, function(i) {
         s <- src[[i]]
         fluidRow(class = "align-items-center mb-2",
           column(5, tags$strong(it$substance[i]), " ",
                  tags$span(class = "text-muted", format_value_unit(it$conc[i], it$units[i]),
-                           if (!isTRUE(it$scales[i])) " (not scaled)")),
+                           if (!isTRUE(it$scales[i])) paste0(" (", tr("not scaled"), ")"))),
           column(7, class = "buffer-source",
             if (length(s) > 1) source_input(recipe_id("src", i), NULL, s)
             else if (length(s) == 1) tags$span(s[[1]]$label)
-            else tags$span(class = "text-danger", "no suitable stock in the databases"))
+            else tags$span(class = "text-danger", tr("no suitable stock in the databases")))
         )
       })
     })
@@ -208,14 +208,16 @@ buffers_server <- function(id, memory, recipes_db, substances_db, liquid_stocks_
     result <- reactive({
       h <- header()
       spec <- recipe_factors(h)
-      prepare_buffer(dbs(), h$recipe, input$volume, input$volume_units,
-                     factor = if (identical(spec$kind, "value")) spec$values
-                              else number(input[[recipe_id("factor")]]),
-                     ph = collect("ph", "ph", number),
-                     sources = collect("src", "component"),
-                     mode = input$mode, use_purity = isTRUE(input$use_purity),
-                     manual_mw = manual_mw(),
-                     solvent_source = input[[recipe_id("solvent")]])
+      in_every_language(function() {
+        prepare_buffer(dbs(), h$recipe, input$volume, input$volume_units,
+                       factor = if (identical(spec$kind, "value")) spec$values
+                                else number(input[[recipe_id("factor")]]),
+                       ph = collect("ph", "ph", number),
+                       sources = collect("src", "component"),
+                       mode = input$mode, use_purity = isTRUE(input$use_purity),
+                       manual_mw = manual_mw(),
+                       solvent_source = input[[recipe_id("solvent")]])
+      })
     })
     ok <- reactive(is.null(result()$errors))
 
@@ -231,41 +233,42 @@ buffers_server <- function(id, memory, recipes_db, substances_db, liquid_stocks_
       ask <- mw_names()[!known]
       if (length(ask) == 0) return(NULL)
       tags$div(class = "alert alert-info mt-3 mb-0",
-        tags$p("No molecular weight in the databases. Enter it to calculate the mass:"),
+        tags$p(tr("No molecular weight in the databases. Enter it to calculate the mass:")),
         lapply(ask, function(n) {
-          numericInput(ns(mw_id(n)), paste0(n, ", MW (Da)"),
+          numericInput(ns(mw_id(n)), paste0(n, ", ", tr("MW (Da)")),
                        value = isolate(input[[mw_id(n)]]) %||% NA, min = 0, step = 0.01)
         }),
-        tags$small("To keep the MW for next time, save the substance in ",
-                   "Databases \u2192 Custom substances under the same name."))
+        tags$small(tr(paste("To keep the MW for next time, save the substance in",
+                            "Databases \u2192 Custom substances under the same name."))))
     })
 
     output$errors_ui <- renderUI({
-      r <- result()
+      r <- localized(result())
       msgs <- c(r$errors, if (length(r$needs_mw) > 0) {
-        paste0("Enter the molecular weight of ", paste(r$needs_mw, collapse = ", "), " above.")
+        tr("Enter the molecular weight of {names} above.",
+           names = paste(r$needs_mw, collapse = ", "))
       })
-      messages_alert(msgs, "Cannot calculate:", "alert-danger")
+      messages_alert(msgs, tr("Cannot calculate:"), "alert-danger")
     })
 
     output$warnings_ui <- renderUI({
       req(ok())
-      messages_alert(result()$warnings, "Warnings:", "alert-warning")
+      messages_alert(localized(result())$warnings, tr("Warnings:"), "alert-warning")
     })
 
     output$instruction_text <- renderText({
       req(ok())
-      result()$instruction_text
+      localized(result())$instruction_text
     })
 
     output$composition_table <- renderTable({
       req(ok())
-      result()$technical_metadata$composition
+      localized(result())$technical_metadata$composition
     }, striped = TRUE, hover = TRUE, width = "100%")
 
     # ---- Save -------------------------------------------------------------------
     observeEvent(input$save_btn, {
-      if (!ok()) return(fail("Nothing to save: the recipe cannot be calculated."))
+      if (!ok()) return(fail(tr("Nothing to save: the recipe cannot be calculated.")))
       save_series_to_memory(memory, list(result()))
     })
   })

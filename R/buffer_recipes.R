@@ -510,8 +510,8 @@ parse_solutions <- function(x) {
   units <- canonical_solution_unit(sub(re, "\\2", parts))
   bad <- is.na(conc) | conc <= 0 | !units %in% SOLUTION_CONC_UNITS
   if (any(bad)) {
-    return(list(error = paste0("Cannot read stock solution '", parts[bad][1],
-                               "'. Write it like 10% w/v or 0.5 M.")))
+    return(list(error = tr("Cannot read stock solution '{value}'. Write it like 10% w/v or 0.5 M.",
+                           value = parts[bad][1])))
   }
   unique(data.frame(conc = conc, units = units, stringsAsFactors = FALSE))
 }
@@ -531,7 +531,7 @@ units_match_stock <- function(units, stock_units) {
 #'   list(error = message)
 parse_value_spec <- function(x, what) {
   x <- trimws(gsub(",", ".", x %||% ""))
-  if (is.na(x) || !nzchar(x)) return(list(error = paste(what, "is required.")))
+  if (is.na(x) || !nzchar(x)) return(list(error = tr("{field} is required.", field = tr(what))))
   range_re <- "^([0-9.]+)\\s*[-\u2013]\\s*([0-9.]+)$"
   kind <- if (grepl(";", x)) "set" else if (grepl(range_re, x)) "range" else "value"
   parts <- switch(kind,
@@ -541,11 +541,12 @@ parse_value_spec <- function(x, what) {
   parts <- trimws(parts)
   vals <- suppressWarnings(as.numeric(parts[nzchar(parts)]))
   if (length(vals) == 0 || anyNA(vals)) {
-    return(list(error = paste0("Cannot read ", what, " '", x,
-                               "'. Use one value (7.4), a range (7.2-7.4) or a set (7.4; 8.0).")))
+    return(list(error = tr(paste("Cannot read {field} '{value}'. Use one value (7.4), a range (7.2-7.4)",
+                                 "or a set (7.4; 8.0)."), field = tr(what), value = x)))
   }
   if (kind == "range" && vals[1] >= vals[2]) {
-    return(list(error = paste(what, "range goes from the lower to the higher value.")))
+    return(list(error = tr("{field} range goes from the lower to the higher value.",
+                           field = tr(what))))
   }
   if (kind == "set") {
     vals <- unique(vals)
@@ -557,7 +558,7 @@ parse_value_spec <- function(x, what) {
 parse_ph_targets <- function(x) {
   spec <- parse_value_spec(x, "pH target")
   if (is.null(spec$error) && any(spec$values > 14)) {
-    return(list(error = "pH must be between 0 and 14."))
+    return(list(error = tr("pH must be between 0 and 14.")))
   }
   spec
 }
@@ -568,7 +569,7 @@ recipe_factors <- function(h) {
   if (!nzchar(trimws(h$factors %||% ""))) return(list(kind = "value", values = h$factor))
   spec <- parse_value_spec(h$factors, "allowed factor")
   if (is.null(spec$error) && any(spec$values <= 0)) {
-    return(list(error = "Allowed factors must be positive numbers."))
+    return(list(error = tr("Allowed factors must be positive numbers.")))
   }
   spec
 }
@@ -591,26 +592,29 @@ recipe_item_label <- function(item) {
     component = {
       alts <- split_alternatives(item$alternatives)
       name <- txt(item$substance)
-      if (length(alts) > 0) name <- paste0(name, " (or ", paste(alts, collapse = ", "), ")")
-      form <- c(both = "", dry = ", dry", liquid = ", liquid stock")[[item$form %||% "both"]]
+      if (length(alts) > 0) name <- paste0(name, " (", tr("or"), " ", paste(alts, collapse = ", "), ")")
+      form <- c(both = "", dry = paste0(", ", tr("dry")),
+                liquid = paste0(", ", tr("liquid stock")))[[item$form %||% "both"]]
       if (nzchar(txt(item$solutions))) {
-        form <- paste0(form, ", ", if (item$form == "liquid") "" else "or ",
-                       txt(item$solutions), " solution")
+        form <- paste0(form, ", ", if (item$form == "liquid") "" else paste0(tr("or"), " "),
+                       tr("{conc} solution", conc = txt(item$solutions)))
       }
-      extra <- c(if (!isTRUE(item$scales)) "not scaled", txt(item$text))
+      extra <- c(if (!isTRUE(item$scales)) tr("not scaled"), txt(item$text))
       extra <- extra[nzchar(extra)]
       paste0(name, " \u2014 ", format_value_unit(item$conc, item$units), form,
              if (length(extra) > 0) paste0(" [", paste(extra, collapse = "; "), "]") else "")
     },
     ph = {
-      temp <- if (!is.na(item$ph_temp)) paste0(" at ", num_plain(item$ph_temp), " \u00b0C") else ""
-      titr <- if (nzchar(txt(item$titrant))) paste0(" with ", txt(item$titrant)) else ""
-      def <- if (!is.na(item$ph_default)) paste0(" (default ", num_plain(item$ph_default), ")") else ""
-      paste0("Adjust pH to ", txt(item$ph_targets), def, temp, titr)
+      temp <- if (!is.na(item$ph_temp)) paste0(" ", tr("at {temp} \u00b0C", temp = num_plain(item$ph_temp))) else ""
+      titr <- if (nzchar(txt(item$titrant))) paste0(" ", tr("with {titrant}", titrant = txt(item$titrant))) else ""
+      def <- if (!is.na(item$ph_default)) {
+        paste0(" (", tr("default {ph}", ph = num_plain(item$ph_default)), ")")
+      } else ""
+      paste0(tr("Adjust pH to {ph}", ph = txt(item$ph_targets)), def, temp, titr)
     },
-    start = paste(c("Add the starting solvent", txt(item$text)[nzchar(txt(item$text))]),
+    start = paste(c(tr("Add the starting solvent"), txt(item$text)[nzchar(txt(item$text))]),
                   collapse = " "),
-    qs = paste0("Bring to the final volume",
+    qs = paste0(tr("Bring to the final volume"),
                 if (nzchar(txt(item$text))) paste0(" (", txt(item$text), ")") else ""),
     action = txt(item$text),
     txt(item$text))
@@ -620,22 +624,23 @@ recipe_item_label <- function(item) {
 
 #' Check one item. @return error message or NULL
 validate_recipe_item <- function(item) {
-  if (!item$type %in% RECIPE_ITEM_TYPES) return("Unknown step type.")
+  if (!item$type %in% RECIPE_ITEM_TYPES) return(tr("Unknown step type."))
   if (item$type == "component") {
-    if (!nzchar(trimws(item$substance %||% ""))) return("Substance is required.")
-    if (is.na(item$conc) || item$conc <= 0) return("Concentration must be a positive number.")
-    if (!item$units %in% SOLUTION_CONC_UNITS) return(paste0("Unknown unit '", item$units, "'."))
+    if (!nzchar(trimws(item$substance %||% ""))) return(tr("Substance is required."))
+    if (is.na(item$conc) || item$conc <= 0) return(tr("Concentration must be a positive number."))
+    if (!item$units %in% SOLUTION_CONC_UNITS) return(tr("Unknown unit '{unit}'.", unit = item$units))
     if (item$units %in% PERCENT_CONC_UNITS && item$conc > 100) {
-      return("A percent concentration cannot exceed 100%.")
+      return(tr("A percent concentration cannot exceed 100%."))
     }
     sol <- parse_solutions(item$solutions)
     if (!is.null(sol$error)) return(sol$error)
     if (nrow(sol) > 0 && item$form == "dry") {
-      return("A 'Dry only' component cannot have stock solutions.")
+      return(tr("A 'Dry only' component cannot have stock solutions."))
     }
     for (u in sol$units) {
       if (!units_match_stock(item$units, u)) {
-        return(paste0("A stock in ", u, " cannot supply a component in ", item$units, "."))
+        return(tr("A stock in {unit1} cannot supply a component in {unit2}.",
+                  unit1 = u, unit2 = item$units))
       }
     }
   }
@@ -643,27 +648,27 @@ validate_recipe_item <- function(item) {
     p <- parse_ph_targets(item$ph_targets)
     if (!is.null(p$error)) return(p$error)
     if (!is.na(item$ph_default) && !spec_allows(p, item$ph_default)) {
-      return("The default pH is not among the target pH values.")
+      return(tr("The default pH is not among the target pH values."))
     }
   }
   if (item$type == "action" && !nzchar(trimws(item$text %||% ""))) {
-    return("Describe the action.")
+    return(tr("Describe the action."))
   }
   NULL
 }
 
 #' Check a recipe header. @return error message or NULL
 validate_recipe_header <- function(h) {
-  if (!nzchar(trimws(h$recipe %||% ""))) return("Recipe name is required.")
-  if (!nzchar(trimws(h$group %||% ""))) return("Choose a group.")
-  if (is.na(h$volume) || h$volume <= 0) return("Default volume must be a positive number.")
-  if (!h$volume_units %in% VOLUME_UNITS) return("Unknown volume unit.")
-  if (is.na(h$factor) || h$factor <= 0) return("Default factor must be a positive number.")
+  if (!nzchar(trimws(h$recipe %||% ""))) return(tr("Recipe name is required."))
+  if (!nzchar(trimws(h$group %||% ""))) return(tr("Choose a group."))
+  if (is.na(h$volume) || h$volume <= 0) return(tr("Default volume must be a positive number."))
+  if (!h$volume_units %in% VOLUME_UNITS) return(tr("Unknown volume unit."))
+  if (is.na(h$factor) || h$factor <= 0) return(tr("Default factor must be a positive number."))
   spec <- recipe_factors(h)
   if (!is.null(spec$error)) return(spec$error)
-  if (!spec_allows(spec, h$factor)) return("The default factor is not among the allowed factors.")
+  if (!spec_allows(spec, h$factor)) return(tr("The default factor is not among the allowed factors."))
   if (is.na(h$start_pct) || h$start_pct <= 0 || h$start_pct > 100) {
-    return("The starting volume must be above 0 and at most 100% of the final volume.")
+    return(tr("The starting volume must be above 0 and at most 100% of the final volume."))
   }
   NULL
 }
@@ -712,14 +717,16 @@ recipes_using_substance <- function(db, substance) {
 buffer_recipe_warnings <- function(db, recipe) {
   it <- get_recipe_items(db, recipe)
   w <- character(0)
-  if (!any(it$type == "component")) w <- c(w, "The recipe has no components.")
+  if (!any(it$type == "component")) w <- c(w, tr("The recipe has no components."))
   if (!any(it$type == "qs")) {
-    w <- c(w, "No 'Bring to the final volume' step: the instructions will not say when to make up the volume.")
+    w <- c(w, tr("No 'Bring to the final volume' step: the instructions will not say when to make up the volume."))
   }
-  if (sum(it$type == "start") > 1) w <- c(w, "More than one 'Starting solvent' step.")
-  if (sum(it$type == "qs") > 1) w <- c(w, "More than one 'Bring to the final volume' step.")
+  if (sum(it$type == "start") > 1) w <- c(w, tr("More than one 'Starting solvent' step."))
+  if (sum(it$type == "qs") > 1) {
+    w <- c(w, tr("More than one 'Bring to the final volume' step."))
+  }
   if (recipe %in% nested_recipes(db, recipe)) {
-    w <- c(w, "The recipe uses itself as a component (directly or through another recipe).")
+    w <- c(w, tr("The recipe uses itself as a component (directly or through another recipe)."))
   }
   w
 }
@@ -728,9 +735,9 @@ buffer_recipe_warnings <- function(db, recipe) {
 
 add_recipe_group <- function(db, name) {
   name <- trimws(name %||% "")
-  if (!nzchar(name)) return(list(error = "Group name is required."))
+  if (!nzchar(name)) return(list(error = tr("Group name is required.")))
   if (tolower(name) %in% tolower(db$groups)) {
-    return(list(error = paste0("Group '", name, "' already exists.")))
+    return(list(error = tr("Group '{name}' already exists.", name = name)))
   }
   db$groups <- c(db$groups, name)
   list(db = db)
@@ -738,10 +745,10 @@ add_recipe_group <- function(db, name) {
 
 rename_recipe_group <- function(db, old, new) {
   new <- trimws(new %||% "")
-  if (!old %in% db$groups) return(list(error = "Group not found."))
-  if (!nzchar(new)) return(list(error = "New group name is required."))
+  if (!old %in% db$groups) return(list(error = tr("Group not found.")))
+  if (!nzchar(new)) return(list(error = tr("New group name is required.")))
   if (tolower(new) %in% tolower(setdiff(db$groups, old))) {
-    return(list(error = paste0("Group '", new, "' already exists.")))
+    return(list(error = tr("Group '{name}' already exists.", name = new)))
   }
   db$groups[db$groups == old] <- new
   db$recipes$group[db$recipes$group == old] <- new
@@ -768,9 +775,9 @@ add_recipe <- function(db, header) {
   header$recipe <- trimws(header$recipe)
   err <- validate_recipe_header(header)
   if (is.null(err) && recipe_name_taken(db, header$recipe)) {
-    err <- paste0("Recipe '", header$recipe, "' already exists.")
+    err <- tr("Recipe '{name}' already exists.", name = header$recipe)
   }
-  if (is.null(err) && !header$group %in% db$groups) err <- "Group not found."
+  if (is.null(err) && !header$group %in% db$groups) err <- tr("Group not found.")
   if (!is.null(err)) return(list(error = err))
   db$recipes <- rbind(db$recipes, header[, names(empty_recipes_df())])
   list(db = sort_buffer_recipes(db))
@@ -781,12 +788,12 @@ add_recipe <- function(db, header) {
 update_recipe_header <- function(db, old_name, header) {
   header$recipe <- trimws(header$recipe)
   idx <- match(old_name, db$recipes$recipe)
-  if (is.na(idx)) return(list(error = "Recipe not found."))
+  if (is.na(idx)) return(list(error = tr("Recipe not found.")))
   err <- validate_recipe_header(header)
   if (is.null(err) && recipe_name_taken(db, header$recipe, except = old_name)) {
-    err <- paste0("Recipe '", header$recipe, "' already exists.")
+    err <- tr("Recipe '{name}' already exists.", name = header$recipe)
   }
-  if (is.null(err) && !header$group %in% db$groups) err <- "Group not found."
+  if (is.null(err) && !header$group %in% db$groups) err <- tr("Group not found.")
   if (!is.null(err)) return(list(error = err))
   db$recipes[idx, ] <- header[, names(empty_recipes_df())]
   if (!identical(old_name, header$recipe)) {
@@ -800,7 +807,7 @@ update_recipe_header <- function(db, old_name, header) {
 #' Copy a recipe with all its steps under a new name (and group).
 clone_recipe <- function(db, recipe, new_name, group = NULL) {
   h <- get_recipe_header(db, recipe)
-  if (is.null(h)) return(list(error = "Recipe not found."))
+  if (is.null(h)) return(list(error = tr("Recipe not found.")))
   h$recipe <- trimws(new_name %||% "")
   if (!is.null(group)) h$group <- group
   res <- add_recipe(db, h)
@@ -844,7 +851,7 @@ insert_recipe_item <- function(items, item, after = NULL) {
 
 #' Replace step i.
 update_recipe_item <- function(items, i, item) {
-  if (i < 1 || i > nrow(items)) return(list(error = "Select a step."))
+  if (i < 1 || i > nrow(items)) return(list(error = tr("Select a step.")))
   err <- validate_recipe_item(item)
   if (!is.null(err)) return(list(error = err))
   item <- item[, names(empty_recipe_items_df()), drop = FALSE]

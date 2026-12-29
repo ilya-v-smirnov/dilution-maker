@@ -139,17 +139,17 @@ dilution_series_server <- function(id, memory, pipettes_db,
     output$stock_info <- renderUI({
       if (length(series_stock_choices(memory())) == 0) {
         return(tags$div(class = "alert alert-info py-2 small",
-          "No saved results yet. Calculate a solution on another tab and use ",
-          tags$em("Save to Memory"), "; it can then be the stock of a series."))
+          tr(paste("No saved results yet. Calculate a solution on another tab and use",
+                   "\u201cSave to Memory\u201d; it can then be the stock of a series."))))
       }
       s <- stock_info()
       req(s)
       tags$div(class = "small",
-        tags$div(tags$strong("Concentration: "), paste(num_plain(s$conc_val), s$unit)),
-        tags$div(tags$strong("Prepared volume: "), format_volume(s$volume_L)),
-        tags$div(tags$strong("Diluent: "), s$diluent %||% ""),
+        tags$div(tags$strong(paste0(tr("Concentration"), ": ")), paste(num_plain(s$conc_val), s$unit)),
+        tags$div(tags$strong(paste0(tr("Prepared volume"), ": ")), format_volume(s$volume_L)),
+        tags$div(tags$strong(paste0(tr("Diluent"), ": ")), s$diluent %||% ""),
         if (!identical(s$base_df, 1)) {
-          tags$div(tags$strong("DF from original stock: "), format_df(s$base_df))
+          tags$div(tags$strong(paste0(tr("DF from original stock"), ": ")), format_df(s$base_df))
         }
       )
     })
@@ -166,7 +166,7 @@ dilution_series_server <- function(id, memory, pipettes_db,
         targets <- parsed$values
       }
       tryCatch(
-        list(series = calculate_dilution_series(
+        list(series = in_every_language(function() calculate_dilution_series(
                r, mode,
                factor = input$factor, n_dilutions = input$n_dilutions,
                targets = targets, target_unit = input$target_unit,
@@ -175,7 +175,7 @@ dilution_series_server <- function(id, memory, pipettes_db,
                              else input$min_vol_unit,
                diluent = input$diluent,
                ignore_insufficient = isTRUE(input$ignore_insufficient),
-               precision = precision()),
+               precision = precision())),
              errors = character(0)),
         error = function(e) list(series = NULL, errors = conditionMessage(e)))
     })
@@ -195,18 +195,18 @@ dilution_series_server <- function(id, memory, pipettes_db,
     })
 
     output$errors_ui <- renderUI({
-      messages_alert(calc()$errors, "Cannot calculate:", "alert-danger")
+      messages_alert(calc()$errors, tr("Cannot calculate:"), "alert-danger")
     })
 
     output$warnings_ui <- renderUI({
-      messages_alert(series()$warnings, "Warnings:", "alert-warning")
+      messages_alert(localized(series())$warnings, tr("Warnings:"), "alert-warning")
     })
 
     output$replace_note <- renderUI({
       r <- stock_recipe()
       req(r, !is.null(r$series))
       tags$small(class = "text-muted",
-        "This result already has a dilution series; saving replaces it.")
+        tr("This result already has a dilution series; saving replaces it."))
     })
 
     output$details_table <- renderTable({
@@ -216,7 +216,7 @@ dilution_series_server <- function(id, memory, pipettes_db,
     observeEvent(input$save_btn, {
       s <- calc()$series
       if (is.null(s)) {
-        showNotification("Nothing to save: the series cannot be calculated.",
+        showNotification(tr("Nothing to save: the series cannot be calculated."),
                          type = "error", duration = 4)
         return()
       }
@@ -226,7 +226,7 @@ dilution_series_server <- function(id, memory, pipettes_db,
       })
       req(mem)
       memory(mem)
-      showNotification("Dilution series saved to the result.", type = "message", duration = 2)
+      showNotification(tr("Dilution series saved to the result."), type = "message", duration = 2)
     })
 
     # Restore the series inputs; the selected stock recipe is kept and its

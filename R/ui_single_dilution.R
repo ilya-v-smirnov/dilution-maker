@@ -199,7 +199,7 @@ single_dilution_server <- function(id, memory, stocks_db, pipettes_db,
 
       g <- series()$grid
       lapply(seq_len(nrow(g)), function(i) {
-        calculate_single_dilution(
+        in_every_language(function() calculate_single_dilution(
           stock_val      = stock_input()$val,
           stock_unit     = stock_input()$unit,
           target_val     = g$target[i],
@@ -210,7 +210,7 @@ single_dilution_server <- function(id, memory, stocks_db, pipettes_db,
           solution_name  = effective_solution_name(),
           use_approximation = input$use_approx,
           precision      = precision()
-        )
+        ))
       })
     })
 
@@ -223,13 +223,13 @@ single_dilution_server <- function(id, memory, stocks_db, pipettes_db,
     output$errors_ui <- renderUI({
       val <- validation()
       if (isTRUE(val$ok)) return(NULL)
-      messages_alert(val$errors, "Cannot calculate:", "alert-danger")
+      messages_alert(val$errors, tr("Cannot calculate:"), "alert-danger")
     })
 
     output$warnings_ui <- renderUI({
       req(results())
       messages_alert(series_warnings(results(), series()$grid$label),
-                     "Warnings:", "alert-warning")
+                     tr("Warnings:"), "alert-warning")
     })
 
     output$details_table <- renderTable({
@@ -242,18 +242,18 @@ single_dilution_server <- function(id, memory, stocks_db, pipettes_db,
       vol_txt <- function(text, pipette) {
         if (show_pip) volume_with_pipette(list(text = text, pipette = pipette)) else text
       }
-      data.frame(
-        Parameter = c("Dilution Factor", "Stock Volume", "Diluent Volume",
-                       "Final Volume", "Approximation"),
+      tr_columns(data.frame(
+        Parameter = tr(c("Dilution Factor", "Stock Volume", "Diluent Volume",
+                         "Final Volume", "Approximation")),
         Value = c(
           format_df(s$dilution_factor),
           vol_txt(s$stock_volume_fmt, s$stock_pipette),
           vol_txt(s$diluent_volume_fmt, s$diluent_pipette),
           format_volume(res$normalized_parameters$final_vol_L),
-          if (res$technical_metadata$approximation_used) "Yes" else "No"
+          if (res$technical_metadata$approximation_used) tr("Yes") else tr("No")
         ),
         stringsAsFactors = FALSE
-      )
+      ))
     }, striped = TRUE, hover = TRUE, width = "100%")
 
     observeEvent(input$save_btn, {

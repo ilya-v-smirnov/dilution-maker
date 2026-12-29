@@ -282,7 +282,7 @@ settings_ui <- function(id, settings = list()) {
 #' @param app_settings reactiveVal holding load_app_settings(); updated on save
 settings_server <- function(id, app_settings, pipettes_db, data_dir = "data") {
   moduleServer(id, function(input, output, session) {
-    status <- reactiveVal(NULL)
+    status <- reactiveVal(NULL)   # function() making the message, in the language in use
 
     # Pipette group lists follow the Pipettes database
     observe({
@@ -292,9 +292,9 @@ settings_server <- function(id, app_settings, pipettes_db, data_dir = "data") {
         iid <- settings_input_id(tab, "pipette_group")
         current <- isolate(input[[iid]]) %||%
           tab_defaults(isolate(app_settings()), tab)$pipette_group
-        choices <- c("First group" = "", groups)
+        choices <- c(tr_choices(c("First group" = "")), groups)
         if (nzchar(current) && !current %in% groups) {
-          choices <- c(choices, setNames(current, paste0(current, " (not found)")))
+          choices <- c(choices, setNames(current, paste0(current, " (", tr("not found"), ")")))
         }
         updateSelectInput(session, iid, choices = choices, selected = current)
       }
@@ -317,12 +317,12 @@ settings_server <- function(id, app_settings, pipettes_db, data_dir = "data") {
       }, error = function(e) conditionMessage(e))
       if (is.null(res)) {
         app_settings(load_app_settings(data_dir))
-        status(tags$div(class = "alert alert-success py-2 mt-3 small",
-          "Settings saved. The Clear button of each tab now restores the new values; ",
-          "volume precision defaults apply the next time the app is opened."))
+        status(function() tags$div(class = "alert alert-success py-2 mt-3 small",
+          tr(paste("Settings saved. The Clear button of each tab now restores the new values;",
+                   "volume precision defaults apply the next time the app is opened."))))
       } else {
-        status(tags$div(class = "alert alert-danger py-2 mt-3 small",
-                        paste("Settings could not be saved:", res)))
+        status(function() tags$div(class = "alert alert-danger py-2 mt-3 small",
+                                   paste(tr("Settings could not be saved:"), res)))
       }
     })
 
@@ -340,11 +340,11 @@ settings_server <- function(id, app_settings, pipettes_db, data_dir = "data") {
             choice = updateRadioButtons(session, iid, selected = v))
         }
       }
-      status(tags$div(class = "alert alert-info py-2 mt-3 small",
-                      "Factory defaults restored in the form. Press Save settings to keep them."))
+      status(function() tags$div(class = "alert alert-info py-2 mt-3 small",
+        tr("Factory defaults restored in the form. Press Save settings to keep them.")))
     })
 
-    output$status <- renderUI(status())
+    output$status <- renderUI(if (!is.null(status())) status()())
 
     # for tests
     invisible(list(form_defaults = form_defaults))

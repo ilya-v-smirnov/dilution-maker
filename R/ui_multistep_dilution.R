@@ -217,7 +217,7 @@ multistep_dilution_server <- function(id, memory, stocks_db, pipettes_db,
       })
       errors <- val$errors
       if (is.null(input$max_df) || is.na(input$max_df) || input$max_df <= 1) {
-        errors <- c(errors, "Max DF per step must be greater than 1.")
+        errors <- c(errors, tr("Max DF per step must be greater than 1."))
       }
       for (check in list(
         validate_positive(input$min_pipette, "Min pipetting volume"),
@@ -245,7 +245,7 @@ multistep_dilution_server <- function(id, memory, stocks_db, pipettes_db,
 
       g <- series()$grid
       lapply(seq_len(nrow(g)), function(i) {
-        plan_multistep_dilution(
+        in_every_language(function() plan_multistep_dilution(
           stock_val      = stock_input()$val,
           stock_unit     = stock_input()$unit,
           target_val     = g$target[i],
@@ -261,7 +261,7 @@ multistep_dilution_server <- function(id, memory, stocks_db, pipettes_db,
           min_pipette_vol_ul          = effective_min_pipette(),
           preferred_intermediate_vol_ul = input$intermediate_vol,
           precision      = precision()
-        )
+        ))
       })
     })
 
@@ -274,13 +274,13 @@ multistep_dilution_server <- function(id, memory, stocks_db, pipettes_db,
     output$errors_ui <- renderUI({
       val <- validation()
       if (isTRUE(val$ok)) return(NULL)
-      messages_alert(val$errors, "Cannot calculate:", "alert-danger")
+      messages_alert(val$errors, tr("Cannot calculate:"), "alert-danger")
     })
 
     output$warnings_ui <- renderUI({
       req(results())
       messages_alert(series_warnings(results(), series()$grid$label),
-                     "Warnings:", "alert-warning")
+                     tr("Warnings:"), "alert-warning")
     })
 
     output$steps_table <- renderTable({
@@ -288,13 +288,13 @@ multistep_dilution_server <- function(id, memory, stocks_db, pipettes_db,
       show_pip <- isTRUE(precision()$show_pipettes)
       mark_series_total("steps_table", results())
       if (is_series(results())) return(series_details_table(results(), show_pip))
-      steps <- results()[[1]]$steps
+      steps <- localized(results()[[1]])$steps
       conc_type <- results()[[1]]$normalized_parameters$conc_type
       vol_txt <- function(text, pipette) {
         if (show_pip) volume_with_pipette(list(text = text, pipette = pipette)) else text
       }
 
-      do.call(rbind, lapply(steps, function(s) {
+      tr_columns(do.call(rbind, lapply(steps, function(s) {
         data.frame(
           Step = s$step,
           Source = s$source_label,
@@ -305,7 +305,7 @@ multistep_dilution_server <- function(id, memory, stocks_db, pipettes_db,
           stringsAsFactors = FALSE,
           check.names = FALSE
         )
-      }))
+      })))
     }, striped = TRUE, hover = TRUE, width = "100%")
 
     observeEvent(input$save_btn, {

@@ -23,7 +23,7 @@ recipe_components <- function(r) {
   own <- recipe_own_components(r)
   if (is.null(own) || is.null(r$series)) return(own)
   series_diluent <- sum(vapply(r$series$steps, function(s) max(s$diluent_L, 0), numeric(1)))
-  name <- clean_component_name(r$series$diluent, "diluent")
+  name <- clean_component_name(r$series$diluent, tr("diluent"))
   # same liquid as the recipe's own diluent / solvent: same row (and role)
   same <- own$role %in% c("Diluent", "Solvent") & tolower(own$component) == tolower(name)
   role <- if (any(same)) own$role[same][1] else "Diluent"
@@ -33,6 +33,7 @@ recipe_components <- function(r) {
 
 #' Components of the recipe itself (without a dilution series)
 recipe_own_components <- function(r) {
+  r <- localized(r)
   ip <- r$input_parameters
   row <- function(role, component, kind, amount) {
     data.frame(role = role, component = component, kind = kind,
@@ -40,10 +41,10 @@ recipe_own_components <- function(r) {
                stringsAsFactors = FALSE)
   }
   stock_label <- function(name, val, unit) {
-    paste0(clean_component_name(name, "unnamed solution"),
-           " (stock ", num_plain(val), " ", unit, ")")
+    paste0(clean_component_name(name, tr("unnamed solution")),
+           " (", tr("stock"), " ", num_plain(val), " ", unit, ")")
   }
-  diluent <- clean_component_name(ip$diluent, "diluent")
+  diluent <- clean_component_name(ip$diluent, tr("diluent"))
 
   switch(r$scenario_type %||% "",
     single_dilution = rbind(
@@ -67,9 +68,9 @@ recipe_own_components <- function(r) {
     ),
     dry_substance = rbind(
       row("Substance",
-          clean_component_name(ip$substance_label %||% ip$substance, "unnamed substance"),
+          clean_component_name(ip$substance_label %||% ip$substance, tr("unnamed substance")),
           "mass", r$technical_metadata$mass_g),
-      row("Solvent", clean_component_name(ip$solvent, "solvent"), "volume",
+      row("Solvent", clean_component_name(ip$solvent, tr("solvent")), "volume",
           r$normalized_parameters$final_vol_L)
     ),
     # several stocks and powders, listed when the buffer was calculated
@@ -129,10 +130,10 @@ reagent_consumption <- function(recipes) {
 
 #' Display table of a consumption summary (UI, Word and Excel export)
 consumption_display_table <- function(cons) {
-  data.frame(
+  tr_columns(data.frame(
     Name = cons$component,
     Total = cons$amount_fmt,
     Recipes = as.integer(cons$n_recipes),
     stringsAsFactors = FALSE
-  )
+  ))
 }

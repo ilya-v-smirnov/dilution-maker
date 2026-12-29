@@ -45,9 +45,9 @@ set_export_dir <- function(dir, data_dir = "data") {
 
 #' Why files cannot be saved to `dir` (NULL if they can)
 export_dir_problem <- function(dir) {
-  if (is.null(dir) || !nzchar(dir)) return("No folder selected.")
-  if (!dir.exists(dir)) return(paste0("Folder not found: ", dir))
-  if (file.access(dir, 2) != 0) return(paste0("No permission to write to: ", dir))
+  if (is.null(dir) || !nzchar(dir)) return(tr("No folder selected."))
+  if (!dir.exists(dir)) return(paste(tr("Folder not found:"), dir))
+  if (file.access(dir, 2) != 0) return(paste(tr("No permission to write to:"), dir))
   NULL
 }
 
@@ -67,7 +67,7 @@ unique_file_path <- function(dir, filename) {
 
 #' Native "choose folder" dialog on the computer running the app.
 #' @return the chosen folder; NULL if cancelled; NA if no dialog is available
-choose_directory <- function(default = NULL, caption = "Folder for exported files") {
+choose_directory <- function(default = NULL, caption = tr("Folder for exported files")) {
   start <- if (!is.null(default) && dir.exists(default)) default else path.expand("~")
   sysname <- Sys.info()[["sysname"]]
 

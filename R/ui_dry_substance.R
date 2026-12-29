@@ -81,7 +81,7 @@ dry_substance_server <- function(id, memory, mw_db,
       db <- mw_db()
       sheet_names <- db$sheet_names
       choices <- setNames(sheet_names, sheet_names)
-      choices <- c(choices, "Manual entry" = "manual")
+      choices <- tr_choices(c(choices, "Manual entry" = "manual"))
       # Keep the user's current source when the DB is edited in another tab
       current <- isolate(input$mw_source)
       selected <- if (!is.null(current) && current %in% choices) current else sheet_names[1]
@@ -135,20 +135,20 @@ dry_substance_server <- function(id, memory, mw_db,
     output$mw_display <- renderUI({
       info <- current_mw()
       if (is.null(info$mw) || is.na(info$mw)) {
-        return(tags$div(class = "alert alert-info", "Select a substance or enter MW manually."))
+        return(tags$div(class = "alert alert-info", tr("Select a substance or enter MW manually.")))
       }
       purity_err <- validate_purity(info$purity)
       if (!is.null(purity_err)) {
         return(tags$div(class = "alert alert-danger", purity_err))
       }
       extras <- c(
-        if (!is.na(info$purity)) paste0("Purity = ", format_purity(info$purity)),
+        if (!is.na(info$purity)) paste(tr("Purity"), "=", format_purity(info$purity)),
         if (nzchar(info$cat)) paste0("Cat# ", info$cat),
-        if (nzchar(info$location %||% "")) paste0("Location: ", info$location)
+        if (nzchar(info$location %||% "")) paste0(tr("Location"), ": ", info$location)
       )
       tags$div(class = "alert alert-success",
         tags$strong(if (nzchar(info$label)) info$label else info$substance),
-        ": MW = ", format(info$mw, big.mark = ","), " Da",
+        ": ", tr("MW"), " = ", format(info$mw, big.mark = ","), " Da",
         if (length(extras) > 0) tagList(tags$br(), paste(extras, collapse = "; "))
       )
     })
@@ -162,7 +162,7 @@ dry_substance_server <- function(id, memory, mw_db,
     output$errors_ui <- renderUI({
       sr <- series()
       if (isTRUE(sr$ok)) return(NULL)
-      messages_alert(sr$errors, "Cannot calculate:", "alert-danger")
+      messages_alert(sr$errors, tr("Cannot calculate:"), "alert-danger")
     })
 
     results <- reactive({
@@ -175,7 +175,7 @@ dry_substance_server <- function(id, memory, mw_db,
 
       g <- sr$grid
       lapply(seq_len(nrow(g)), function(i) {
-        calculate_dry_substance(
+        in_every_language(function() calculate_dry_substance(
           substance = info$substance,
           mw = info$mw,
           target_val = g$target[i],
@@ -188,7 +188,7 @@ dry_substance_server <- function(id, memory, mw_db,
           cat = info$cat,
           location = info$location,
           label = info$label
-        )
+        ))
       })
     })
 
@@ -200,7 +200,7 @@ dry_substance_server <- function(id, memory, mw_db,
     output$warnings_ui <- renderUI({
       req(results())
       messages_alert(series_warnings(results(), series()$grid$label),
-                     "Warnings:", "alert-warning")
+                     tr("Warnings:"), "alert-warning")
     })
 
     output$details_table <- renderTable({
@@ -213,15 +213,15 @@ dry_substance_server <- function(id, memory, mw_db,
       dash <- function(x) if (is.null(x) || is.na(x) || !nzchar(x)) "\u2014" else x
       # Only Custom substances record where the jar is kept
       custom <- identical(input$mw_source, "Custom substances")
-      data.frame(
-        Parameter = c("Substance", "Supplier", "Purity", "Cat#",
-                      if (custom) "Location", "MW (Da)",
-                      "Required Mass", "Mass at 100% purity",
-                      "Target Concentration", "Final Volume", "Solvent"),
+      tr_columns(data.frame(
+        Parameter = tr(c("Substance", "Supplier", "Purity", "Cat#",
+                         if (custom) "Location", "MW (Da)",
+                         "Required Mass", "Mass at 100% purity",
+                         "Target Concentration", "Final Volume", "Solvent")),
         Value = c(
           ip$substance,
           dash(ip$supplier),
-          if (is.na(ip$purity)) "100% (assumed)" else format_purity(ip$purity),
+          if (is.na(ip$purity)) tr("100% (assumed)") else format_purity(ip$purity),
           dash(ip$cat),
           if (custom) dash(ip$location),
           format(tm$mw, big.mark = ","),
@@ -232,7 +232,7 @@ dry_substance_server <- function(id, memory, mw_db,
           ip$solvent
         ),
         stringsAsFactors = FALSE
-      )
+      ))
     }, striped = TRUE, hover = TRUE, width = "100%")
 
     observeEvent(input$save_btn, {

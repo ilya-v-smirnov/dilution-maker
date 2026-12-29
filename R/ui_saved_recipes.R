@@ -147,7 +147,7 @@ saved_recipes_server <- function(id, memory, data_dir = "data") {
     ns <- session$ns
 
     output$total_count <- renderText({
-      paste0("Saved Results: ", count_saved(memory()))
+      paste0(tr("Saved Results"), ": ", count_saved(memory()))
     })
 
     # Button that reports `value` to one shared module input; buttons are
@@ -171,7 +171,7 @@ saved_recipes_server <- function(id, memory, data_dir = "data") {
       tbl <- consumption_display_table(cons)
       tags$div(class = "card border-info mb-3",
         tags$div(class = "card-header bg-info-subtle fw-semibold",
-                 "Reagent consumption"),
+                 tr("Reagent consumption")),
         tags$div(class = "card-body p-2",
           tags$table(class = "table table-sm table-striped mb-1",
             tags$thead(tags$tr(lapply(names(tbl), tags$th))),
@@ -180,7 +180,7 @@ saved_recipes_server <- function(id, memory, data_dir = "data") {
             }))
           ),
           tags$small(class = "text-muted",
-            "Exact calculated amounts, without reserve for dead volume.")
+            tr("Exact calculated amounts, without reserve for dead volume."))
         )
       )
     }
@@ -193,7 +193,7 @@ saved_recipes_server <- function(id, memory, data_dir = "data") {
         show_pip <- isTRUE(input$show_pipettes)
         keep_warn <- isTRUE(input$keep_warnings)
         if (length(recipes) == 0) {
-          return(tags$p(class = "text-muted", "No saved results."))
+          return(tags$p(class = "text-muted", tr("No saved results.")))
         }
         n <- length(recipes)
 
@@ -207,25 +207,25 @@ saved_recipes_server <- function(id, memory, data_dir = "data") {
                 )
               ),
               column(3,
-                recipe_button("delete_recipe", r$memory_id, "Remove", "btn-danger"),
+                recipe_button("delete_recipe", r$memory_id, tr("Remove"), "btn-danger"),
                 if (!is.null(r$series)) {
                   tags$div(class = "mt-1",
-                    recipe_button("delete_series", r$memory_id, "Remove series",
+                    recipe_button("delete_series", r$memory_id, tr("Remove series"),
                                   "btn-outline-danger"))
                 },
                 fluidRow(class = "g-1 mt-1",
                   column(6, recipe_button("move_recipe", paste0(r$memory_id, "|up"),
-                                          "\u2191 Up", "btn-outline-secondary",
+                                          paste("\u2191", tr("Up")), "btn-outline-secondary",
                                           disabled = i == 1)),
                   column(6, recipe_button("move_recipe", paste0(r$memory_id, "|down"),
-                                          "\u2193 Down", "btn-outline-secondary",
+                                          paste("\u2193", tr("Down")), "btn-outline-secondary",
                                           disabled = i == n))
                 )
               )
             ),
             if (keep_warn && length(recipe_warnings(r)) > 0) {
               tags$small(class = "text-warning",
-                paste("Warnings:", paste(recipe_warnings(r), collapse = "; "))
+                paste(tr("Warnings:"), paste(recipe_warnings(r), collapse = "; "))
               )
             }
           )
@@ -248,13 +248,13 @@ saved_recipes_server <- function(id, memory, data_dir = "data") {
     # position, so it is unaffected by re-rendering and index shifts
     observeEvent(input$delete_recipe, {
       memory(remove_from_memory_by_id(memory(), input$delete_recipe))
-      showNotification("Result removed.", type = "message", duration = 2)
+      showNotification(tr("Result removed."), type = "message", duration = 2)
     })
 
     # Remove only the dilution series of a recipe
     observeEvent(input$delete_series, {
       memory(remove_series(memory(), input$delete_series))
-      showNotification("Dilution series removed.", type = "message", duration = 2)
+      showNotification(tr("Dilution series removed."), type = "message", duration = 2)
     })
 
     # Up / Down: value is "<memory_id>|up" or "<memory_id>|down"
@@ -307,7 +307,7 @@ saved_recipes_server <- function(id, memory, data_dir = "data") {
     describe_levels <- function(levels) {
       parts <- vapply(levels, function(l) {
         if (!l$key %in% SORT_KEYS) return(NA_character_)
-        paste0(names(SORT_KEYS)[SORT_KEYS == l$key], if (l$desc) " \u2193" else " \u2191")
+        paste0(tr(names(SORT_KEYS)[SORT_KEYS == l$key]), if (l$desc) " \u2193" else " \u2191")
       }, character(1))
       parts <- unique(parts[!is.na(parts)])
       if (length(parts) == 0) NA_character_ else paste(parts, collapse = ", ")
@@ -318,7 +318,7 @@ saved_recipes_server <- function(id, memory, data_dir = "data") {
       st <- current_settings()
       items <- lapply(names(RECIPE_SCENARIOS), function(lbl) {
         d <- describe_levels(st[[RECIPE_SCENARIOS[[lbl]]]])
-        tags$li(tags$strong(paste0(RECIPE_SHORT_LABELS[[RECIPE_SCENARIOS[[lbl]]]], ": ")),
+        tags$li(tags$strong(paste0(tr(RECIPE_SHORT_LABELS[[RECIPE_SCENARIOS[[lbl]]]]), ": ")),
                 if (is.na(d)) tags$span(class = "text-muted", "\u2014") else d)
       })
       tags$ul(class = "small ps-3 mt-2 mb-0", items)
@@ -337,11 +337,11 @@ saved_recipes_server <- function(id, memory, data_dir = "data") {
       }
       memory(mem)
       if (length(sorted) > 0) {
-        showNotification(paste("Sorted:", paste(sorted, collapse = ", ")),
+        showNotification(paste(tr("Sorted:"), paste(tr(sorted), collapse = ", ")),
                          type = "message", duration = 3)
       } else {
-        showNotification(paste("Nothing to sort: set criteria for a result type",
-                               "that has at least two saved results."),
+        showNotification(tr(paste("Nothing to sort: set criteria for a result type",
+                                  "that has at least two saved results.")),
                          type = "warning", duration = 5)
       }
     })
@@ -349,11 +349,11 @@ saved_recipes_server <- function(id, memory, data_dir = "data") {
     # Clear all
     observeEvent(input$clear_all, {
       showModal(modalDialog(
-        title = "Confirm",
-        "Are you sure you want to clear all saved results?",
+        title = tr("Confirm"),
+        tr("Are you sure you want to clear all saved results?"),
         footer = tagList(
-          modalButton("Cancel"),
-          actionButton(ns("confirm_clear"), "Clear All", class = "btn-danger")
+          modalButton(tr("Cancel")),
+          actionButton(ns("confirm_clear"), tr("Clear All"), class = "btn-danger")
         )
       ))
     })
@@ -361,7 +361,7 @@ saved_recipes_server <- function(id, memory, data_dir = "data") {
     observeEvent(input$confirm_clear, {
       memory(clear_all_memory())
       removeModal()
-      showNotification("All results cleared.", type = "message", duration = 2)
+      showNotification(tr("All results cleared."), type = "message", duration = 2)
     })
 
     # --- Export writers: output id -> function(file) ---
@@ -399,8 +399,8 @@ saved_recipes_server <- function(id, memory, data_dir = "data") {
       d <- export_dir()
       if (!is.null(d) && !dir.exists(d)) {
         export_dir(NULL)
-        showNotification(paste0("Export folder not found: ", d,
-                                ". Files will be downloaded by the browser."),
+        showNotification(tr("Export folder not found: {folder}. Files will be downloaded by the browser.",
+                            folder = d),
                          type = "warning", duration = 8)
       }
     })
@@ -408,7 +408,7 @@ saved_recipes_server <- function(id, memory, data_dir = "data") {
     output$export_dir_label <- renderUI({
       d <- export_dir()
       if (is.null(d)) {
-        tags$span(class = "text-muted", "browser downloads (default)")
+        tags$span(class = "text-muted", tr("browser downloads (default)"))
       } else {
         tags$code(title = d, short_path(d))
       }
@@ -434,7 +434,7 @@ saved_recipes_server <- function(id, memory, data_dir = "data") {
       d <- normalizePath(d, winslash = "\\")
       set_export_dir(d, data_dir)
       export_dir(d)
-      showNotification(paste0("Exported files will be saved to ", d), type = "message",
+      showNotification(paste(tr("Exported files will be saved to"), d), type = "message",
                        duration = 4)
       TRUE
     }
@@ -445,10 +445,10 @@ saved_recipes_server <- function(id, memory, data_dir = "data") {
       if (is.na(d)) {
         # no native dialog on this system: type the path instead
         showModal(modalDialog(
-          title = "Folder for exported files",
-          textInput(ns("export_dir_typed"), "Folder path", value = export_dir() %||% "",
+          title = tr("Folder for exported files"),
+          textInput(ns("export_dir_typed"), tr("Folder path"), value = export_dir() %||% "",
                     width = "100%"),
-          footer = tagList(modalButton("Cancel"),
+          footer = tagList(modalButton(tr("Cancel")),
                            actionButton(ns("export_dir_typed_ok"), "OK", class = "btn-primary"))
         ))
         return()
@@ -463,7 +463,7 @@ saved_recipes_server <- function(id, memory, data_dir = "data") {
     observeEvent(input$reset_export_dir, {
       set_export_dir(NULL, data_dir)
       export_dir(NULL)
-      showNotification("Exported files will be downloaded by the browser.",
+      showNotification(tr("Exported files will be downloaded by the browser."),
                        type = "message", duration = 4)
     })
 
@@ -487,19 +487,19 @@ saved_recipes_server <- function(id, memory, data_dir = "data") {
         d <- export_dir()
         problem <- export_dir_problem(d)
         if (!is.null(problem)) {
-          showNotification(paste(problem, "Choose another folder."), type = "error",
+          showNotification(paste(problem, tr("Choose another folder.")), type = "error",
                            duration = 8)
           return()
         }
         path <- unique_file_path(d, export_filename(id))
         ok <- tryCatch({ writers[[id]](path); TRUE }, error = function(e) {
           if (file.exists(path)) unlink(path)
-          showNotification(paste0("Export failed: ", conditionMessage(e)),
+          showNotification(paste(tr("Export failed:"), conditionMessage(e)),
                            type = "error", duration = 8)
           FALSE
         })
         if (ok) {
-          showNotification(paste0("Saved: ", normalizePath(path, winslash = "\\")),
+          showNotification(paste(tr("Saved:"), normalizePath(path, winslash = "\\")),
                            type = "message", duration = 5)
         }
       })
@@ -519,8 +519,8 @@ export_word_document <- function(memory, filepath, show_pipettes = TRUE,
   }
 
   doc <- unnumber_headings(officer::read_docx())
-  doc <- officer::body_add_par(doc, "Laboratory Instructions", style = "heading 1")
-  doc <- officer::body_add_par(doc, paste("Generated:", format(Sys.time(), "%Y-%m-%d %H:%M")))
+  doc <- officer::body_add_par(doc, tr("Laboratory Instructions"), style = "heading 1")
+  doc <- officer::body_add_par(doc, paste(tr("Generated:"), format(Sys.time(), "%Y-%m-%d %H:%M")))
   doc <- officer::body_add_par(doc, "")
 
   # Style for dilution/preparation lines (containing "| DF:")
@@ -541,7 +541,7 @@ export_word_document <- function(memory, filepath, show_pipettes = TRUE,
     recipes <- memory[[scenario]]
     if (length(recipes) == 0) next
 
-    doc <- officer::body_add_par(doc, scenario_display_name(scenario), style = "heading 2")
+    doc <- officer::body_add_par(doc, tr(scenario_display_name(scenario)), style = "heading 2")
     # Empty line after the level-2 heading
     doc <- officer::body_add_par(doc, "")
 
@@ -555,9 +555,9 @@ export_word_document <- function(memory, filepath, show_pipettes = TRUE,
         if (!nzchar(line)) next
 
         # Checklist of a buffer: set apart from the steps by an empty line
-        if (identical(line, CHECKLIST_HEADER)) doc <- officer::body_add_par(doc, "")
+        if (identical(line, tr(CHECKLIST_HEADER))) doc <- officer::body_add_par(doc, "")
 
-        if (identical(line, SERIES_HEADER)) {
+        if (identical(line, tr(SERIES_HEADER))) {
           # Dilution series of the recipe: empty line, tabbed bold header,
           # tabbed dilution lines (Calibri Light 14pt)
           doc <- officer::body_add_par(doc, "")
@@ -575,7 +575,7 @@ export_word_document <- function(memory, filepath, show_pipettes = TRUE,
         if (!first_done) {
           # First non-empty line of the recipe → bold (only its key parts
           # when the recipe says which ones)
-          h <- r$instruction_header %||% list(text = line, bold = TRUE)
+          h <- localized(r)$instruction_header %||% list(text = line, bold = TRUE)
           runs <- Map(function(txt, bold) {
             officer::ftext(txt, if (bold) fp_first_line else fp_first_line_plain)
           }, h$text, h$bold, USE.NAMES = FALSE)
@@ -593,7 +593,7 @@ export_word_document <- function(memory, filepath, show_pipettes = TRUE,
 
       if (keep_warnings && length(recipe_warnings(r)) > 0) {
         doc <- officer::body_add_par(doc,
-          paste("Warnings:", paste(recipe_warnings(r), collapse = "; ")),
+          paste(tr("Warnings:"), paste(recipe_warnings(r), collapse = "; ")),
           style = "Normal"
         )
       }
@@ -605,7 +605,7 @@ export_word_document <- function(memory, filepath, show_pipettes = TRUE,
     if (show_consumption) {
       cons <- reagent_consumption(recipes)
       if (nrow(cons) > 0) {
-        doc <- officer::body_add_par(doc, "Reagent consumption", style = "heading 3")
+        doc <- officer::body_add_par(doc, tr("Reagent consumption"), style = "heading 3")
         doc <- officer::body_add_table(doc, consumption_display_table(cons),
                                        style = "table_template")
         doc <- officer::body_add_par(doc, "")
@@ -640,13 +640,15 @@ export_scenario_excel <- function(memory, scenario, filepath, show_pipettes = TR
   recipes <- memory[[scenario]]
   if (length(recipes) == 0) {
     wb <- openxlsx::createWorkbook()
-    openxlsx::addWorksheet(wb, "Instructions")
-    openxlsx::writeData(wb, "Instructions", data.frame(Note = "No saved results for this scenario."))
+    openxlsx::addWorksheet(wb, tr("Instructions"))
+    openxlsx::writeData(wb, tr("Instructions"),
+                        tr_columns(data.frame(Note = tr("No saved results for this scenario."))))
     openxlsx::saveWorkbook(wb, filepath, overwrite = TRUE)
     return()
   }
 
   rows <- lapply(recipes, function(r) {
+    r <- localized(r)
     base <- data.frame(
       Solution = r$solution_name,
       Instruction = recipe_text(r, show_pipettes),
@@ -659,9 +661,10 @@ export_scenario_excel <- function(memory, scenario, filepath, show_pipettes = TR
     prec <- r$technical_metadata$precision
     if (!is.null(prec)) {
       base$Volume_Precision <- if (identical(prec$mode, "pipette")) {
-        paste0("Pipette-based: ", prec$group %||% "", " (", prec$pipettes, ")")
+        paste0(tr("Pipette-based"), ": ", prec$group %||% "", " (", prec$pipettes, ")")
       } else {
-        paste0("Manual (stock ", prec$stock_sig, ", diluent ", prec$diluent_sig, " sig. fig.)")
+        tr("Manual (stock {stock}, diluent {diluent} sig. fig.)",
+           stock = prec$stock_sig, diluent = prec$diluent_sig)
       }
     }
 
@@ -681,7 +684,7 @@ export_scenario_excel <- function(memory, scenario, filepath, show_pipettes = TR
     } else if (scenario == "mw_based_preparation") {
       base$Substance <- ip$substance
       base$MW <- ip$mw
-      base$MW_Source <- ip$mw_source
+      base$MW_Source <- tr(ip$mw_source)
       base$Stock <- paste(ip$original_stock_val, ip$original_stock_unit)
       base$Target <- paste(ip$target_concentration, ip$target_unit)
       base$Volume <- paste(ip$final_volume, ip$final_volume_unit)
@@ -705,31 +708,32 @@ export_scenario_excel <- function(memory, scenario, filepath, show_pipettes = TR
       base$Volume <- paste(ip$final_volume, ip$final_volume_unit)
       base$pH <- paste(ip$ph, collapse = " / ")
       base$Solvent <- ip$solvent
-      base$Mode <- if (identical(ip$mode, "general")) "General recipe" else "My reagents"
+      base$Mode <- tr(if (identical(ip$mode, "general")) "General recipe" else "My reagents")
     }
 
     base
   })
 
-  df <- do.call(rbind, rows)
+  df <- tr_columns(do.call(rbind, rows))
 
   wb <- openxlsx::createWorkbook()
-  sheet_name <- scenario_display_name(scenario)
+  sheet_name <- tr(scenario_display_name(scenario))
   openxlsx::addWorksheet(wb, sheet_name)
   openxlsx::writeData(wb, sheet_name, df)
   openxlsx::setColWidths(wb, sheet_name, cols = seq_len(ncol(df)), widths = "auto")
 
   # Composition of every buffer, one row per component
   if (scenario == "buffer") {
-    comp <- do.call(rbind, lapply(recipes, function(r) {
+    comp <- tr_columns(do.call(rbind, lapply(recipes, function(r) {
+      r <- localized(r)
       cbind(Solution = r$solution_name, Factor = r$input_parameters$factor,
             Volume = paste(r$input_parameters$final_volume,
                            r$input_parameters$final_volume_unit),
             r$technical_metadata$composition)
-    }))
-    openxlsx::addWorksheet(wb, "Composition")
-    openxlsx::writeData(wb, "Composition", comp)
-    openxlsx::setColWidths(wb, "Composition", cols = seq_len(ncol(comp)), widths = "auto")
+    })))
+    openxlsx::addWorksheet(wb, tr("Composition"))
+    openxlsx::writeData(wb, tr("Composition"), comp)
+    openxlsx::setColWidths(wb, tr("Composition"), cols = seq_len(ncol(comp)), widths = "auto")
   }
 
   # Reagent consumption on its own sheet (numeric totals for further use)
@@ -739,9 +743,10 @@ export_scenario_excel <- function(memory, scenario, filepath, show_pipettes = TR
       tbl <- consumption_display_table(cons)
       tbl$Amount <- ifelse(cons$kind == "mass", cons$amount * 1e3, cons$amount * 1e6)
       tbl$Amount_Unit <- ifelse(cons$kind == "mass", "mg", "\u00b5l")
-      openxlsx::addWorksheet(wb, "Reagent consumption")
-      openxlsx::writeData(wb, "Reagent consumption", tbl)
-      openxlsx::setColWidths(wb, "Reagent consumption", cols = seq_len(ncol(tbl)),
+      tbl <- tr_columns(tbl)
+      openxlsx::addWorksheet(wb, tr("Reagent consumption"))
+      openxlsx::writeData(wb, tr("Reagent consumption"), tbl)
+      openxlsx::setColWidths(wb, tr("Reagent consumption"), cols = seq_len(ncol(tbl)),
                              widths = "auto")
     }
   }

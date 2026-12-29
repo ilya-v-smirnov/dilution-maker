@@ -34,7 +34,8 @@ APP_LOGO_CSS <- "
 }
 "
 
-# A function, so that every page load uses the current saved settings
+# A function, so that every page load uses the current saved settings.
+# The texts here are always English; language_script() translates the page
 ui <- function(req) {
   settings <- load_app_settings("data")
   ask <- function(tab) ask_precision_setting(settings, tab)
@@ -43,11 +44,12 @@ ui <- function(req) {
   tags$head(
     tags$style(HTML(SERIES_TOTAL_CSS)),
     tags$style(HTML(APP_LOGO_CSS)),
+    tags$style(HTML(LANGUAGE_CSS)),
     tags$link(rel = "icon", type = "image/svg+xml", href = "logo.svg"),
     tags$link(rel = "icon", type = "image/png", sizes = "32x32", href = "favicon-32.png"),
     tags$link(rel = "apple-touch-icon", href = "apple-touch-icon.png")
   ),
-  navbarPage(
+  add_language_switch(navbarPage(
     title = tags$span(class = "app-brand",
                       tags$img(src = "logo.svg", alt = "", class = "app-logo"),
                       "Lab Dilution Planner"),
@@ -107,10 +109,13 @@ ui <- function(req) {
       icon = icon("gear"),
       settings_ui("settings", settings)
     )
-  ),
+  )),
 
   # Slide-out history of saved results (right edge, over the page)
-  history_panel_ui("history")
+  history_panel_ui("history"),
+
+  # Translates the page; must come after everything above
+  language_script(settings$language)
   )
 }
 
@@ -119,6 +124,9 @@ ui <- function(req) {
 # ==============================================================================
 
 server <- function(input, output, session) {
+
+  # --- Interface language (buttons at the right end of the navbar) ---
+  language_server(input, session, data_dir = "data")
 
   # --- Databases as reactives (so updates propagate everywhere) ---
   proteins_db   <- reactiveVal(load_proteins_db("data"))

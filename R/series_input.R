@@ -22,7 +22,7 @@ SERIES_HINT <- paste(
 #' @return list(ok, values, error)
 parse_value_list <- function(x, field_name) {
   fail <- function(msg) list(ok = FALSE, values = numeric(0), error = msg)
-  if (is.null(x) || length(x) == 0) return(fail(paste(field_name, "is required.")))
+  if (is.null(x) || length(x) == 0) return(fail(tr("{field} is required.", field = tr(field_name))))
 
   if (is.numeric(x)) {
     vals <- as.numeric(x)
@@ -30,19 +30,19 @@ parse_value_list <- function(x, field_name) {
     txt <- trimws(paste(as.character(x), collapse = ","))
     tokens <- strsplit(txt, "[,;[:space:]]+")[[1]]
     tokens <- tokens[nzchar(tokens)]
-    if (length(tokens) == 0) return(fail(paste(field_name, "is required.")))
+    if (length(tokens) == 0) return(fail(tr("{field} is required.", field = tr(field_name))))
     vals <- suppressWarnings(as.numeric(tokens))
     bad <- tokens[is.na(vals)]
     if (length(bad) > 0) {
-      return(fail(paste0(
-        field_name, ": '", bad[1], "' is not a number. ",
-        "Separate several values with commas and use a dot as the decimal separator.")))
+      return(fail(tr(paste(
+        "{field}: '{value}' is not a number. Separate several values with commas and use a dot",
+        "as the decimal separator."), field = tr(field_name), value = bad[1])))
     }
   }
 
-  if (length(vals) == 0 || any(is.na(vals))) return(fail(paste(field_name, "is required.")))
-  if (any(!is.finite(vals))) return(fail(paste(field_name, "must be a finite number.")))
-  if (any(vals <= 0)) return(fail(paste(field_name, "must be greater than zero.")))
+  if (length(vals) == 0 || any(is.na(vals))) return(fail(tr("{field} is required.", field = tr(field_name))))
+  if (any(!is.finite(vals))) return(fail(tr("{field} must be a finite number.", field = tr(field_name))))
+  if (any(vals <= 0)) return(fail(tr("{field} must be greater than zero.", field = tr(field_name))))
   list(ok = TRUE, values = unique(vals), error = NULL)
 }
 
@@ -58,9 +58,9 @@ series_grid <- function(target_input, target_unit, volume_input, volume_unit) {
 
   n <- length(t$values) * length(v$values)
   if (n > MAX_SERIES_SIZE) {
-    return(list(ok = FALSE, grid = empty, errors = paste0(
-      "Too many combinations: ", length(t$values), " targets \u00d7 ",
-      length(v$values), " volumes = ", n, " results (maximum ", MAX_SERIES_SIZE, ").")))
+    return(list(ok = FALSE, grid = empty, errors = tr(
+      "Too many combinations: {targets} targets \u00d7 {volumes} volumes = {n} results (maximum {max}).",
+      targets = length(t$values), volumes = length(v$values), n = n, max = MAX_SERIES_SIZE)))
   }
 
   # expand.grid varies its first argument fastest: volume inner, target outer
@@ -122,7 +122,7 @@ series_instruction_html <- function(results, show_pipettes = FALSE) {
 
 #' Warnings of one recipe or a whole series
 series_warnings <- function(results, labels) {
-  group_series_messages(lapply(results, function(r) r$warnings), labels)
+  group_series_messages(lapply(results, function(r) localized(r)$warnings), labels)
 }
 
 #' Alert box listing messages (NULL when there are none)
@@ -140,7 +140,8 @@ save_series_to_memory <- function(memory, results) {
   for (r in results) mem <- save_to_memory(mem, r)
   memory(mem)
   n <- length(results)
-  showNotification(if (n == 1) "Saved to memory!" else paste0("Saved ", n, " results to memory!"),
+  showNotification(if (n == 1) tr("Saved to memory!")
+                   else tr("Saved {n} results to memory!", n = n),
                    type = "message", duration = 2)
 }
 
@@ -175,7 +176,7 @@ series_details_table <- function(results, show_pipettes = FALSE) {
   })
   tbl <- do.call(rbind, rows)
   if (length(results) > 1) tbl <- rbind(tbl, series_totals_row(results, names(tbl)))
-  tbl
+  tr_columns(tbl)
 }
 
 #' "Total" row of a series overview: sums of the additive columns (volumes,
@@ -184,7 +185,7 @@ series_details_table <- function(results, show_pipettes = FALSE) {
 series_totals_row <- function(results, columns) {
   total <- function(f) sum(vapply(results, function(r) max(as.numeric(f(r)), 0), numeric(1)))
   values <- list(
-    Target           = "Total",
+    Target           = tr("Total"),
     `Final Volume`   = format_volume(total(function(r) r$normalized_parameters$final_vol_L)),
     `Stock Volume`   = format_volume(total(function(r) r$steps[[1]]$stock_volume_L)),
     `Diluent Volume` = format_volume(total(function(r) r$steps[[1]]$diluent_volume_L)),

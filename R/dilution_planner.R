@@ -63,16 +63,16 @@ plan_multistep_dilution <- function(stock_val, stock_unit,
   vol_norm <- normalize_volume(final_vol, final_vol_unit)
 
   if (stock_norm$type != target_norm$type) {
-    stop("Stock and target concentrations must both be mass or both be molar.")
+    stop(tr("Stock and target concentrations must both be mass or both be molar."))
   }
   if (!is.numeric(max_df_per_step) || !is.finite(max_df_per_step) || max_df_per_step <= 1) {
-    stop("Max DF per step must be greater than 1.")
+    stop(tr("Max DF per step must be greater than 1."))
   }
   fixed_steps <- n_steps
   if (!is.null(fixed_steps) &&
       (!is.numeric(fixed_steps) || length(fixed_steps) != 1 ||
        !fixed_steps %in% seq_len(MAX_DILUTION_STEPS))) {
-    stop(paste0("Number of steps must be a whole number from 1 to ", MAX_DILUTION_STEPS, "."))
+    stop(tr("Number of steps must be a whole number from 1 to {max}.", max = MAX_DILUTION_STEPS))
   }
 
   conc_type <- stock_norm$type
@@ -80,7 +80,7 @@ plan_multistep_dilution <- function(stock_val, stock_unit,
   final_vol_L <- vol_norm$value
 
   if (!is.finite(total_df) || total_df <= 1) {
-    stop("Stock concentration must be greater than target concentration.")
+    stop(tr("Stock concentration must be greater than target concentration."))
   }
 
   # Determine number of steps needed (the small tolerance guards against
@@ -130,11 +130,11 @@ plan_multistep_dilution <- function(stock_val, stock_unit,
     df_per_step <- total_df^(1 / n_steps)
     step_vols_L <- plan_step_volumes(n_steps, df_per_step)
     if (n_steps < auto_steps) {
-      warnings <- paste0(
-        "With ", n_steps, " step(s) every step is a ", format_df(df_per_step),
-        " dilution. Automatic planning would use ", auto_steps, " steps (max DF per step ",
-        format_df(max_df_per_step), ", min pipetting volume ",
-        sig3(min_pipette_vol_ul), " \u00b5l).")
+      warnings <- tr(paste(
+        "With {n} step(s) every step is a {df} dilution. Automatic planning would use {auto}",
+        "steps (max DF per step {max_df}, min pipetting volume {min_vol} \u00b5l)."),
+        n = n_steps, df = format_df(df_per_step), auto = auto_steps,
+        max_df = format_df(max_df_per_step), min_vol = sig3(min_pipette_vol_ul))
     }
   }
 
@@ -149,9 +149,9 @@ plan_multistep_dilution <- function(stock_val, stock_unit,
 
     if (!is_last && step_final_vol_L > intermediate_vol_L) {
       warnings <- c(warnings,
-        paste0("Intermediate ", i, " volume increased to ", format_volume(step_final_vol_L),
-               " (preferred ", format_volume(intermediate_vol_L),
-               ") to supply step ", i + 1, "."))
+        tr("Intermediate {i} volume increased to {vol} (preferred {preferred}) to supply step {step}.",
+           i = i, vol = format_volume(step_final_vol_L),
+           preferred = format_volume(intermediate_vol_L), step = i + 1))
     }
 
     # Calculate volumes (use approximation if DF > APPROX_DF_THRESHOLD)
@@ -176,20 +176,19 @@ plan_multistep_dilution <- function(stock_val, stock_unit,
     }
     if (!pipette_mode && stock_vol_L < min_pipette_vol_L) {
       step_warnings <- c(step_warnings,
-        paste0("Transfer volume ", format_volume(stock_vol_L),
-               " is below the minimum pipetting volume (",
-               sig3(min_pipette_vol_ul), " \u00b5l)."))
+        tr("Transfer volume {vol} is below the minimum pipetting volume ({min_vol} \u00b5l).",
+           vol = format_volume(stock_vol_L), min_vol = sig3(min_pipette_vol_ul)))
     }
     if (length(step_warnings) > 0) {
-      step_warnings <- paste0("Step ", i, ": ", step_warnings)
+      step_warnings <- paste0(tr("Step {i}", i = i), ": ", step_warnings)
       warnings <- c(warnings, step_warnings)
     }
 
     # Source label
     if (i == 1) {
-      source_label <- "stock"
+      source_label <- tr("stock")
     } else {
-      source_label <- paste0("intermediate ", i - 1)
+      source_label <- tr("intermediate {i}", i = i - 1)
     }
 
     steps[[i]] <- list(
@@ -214,14 +213,14 @@ plan_multistep_dilution <- function(stock_val, stock_unit,
   # Build instruction text (plain and with pipette names)
   # Header: what is diluted to what (concentrations as entered)
   header <- paste0(num_plain(stock_val), " ", stock_unit, " ",
-                   if (nzchar(stock_name)) stock_name else "stock",
-                   " \u2192 ", num_plain(target_val), " ", target_unit, " in ", diluent,
+                   if (nzchar(stock_name)) stock_name else tr("stock"),
+                   " \u2192 ", num_plain(target_val), " ", target_unit, " ", tr("in"), " ", diluent,
                    if (nzchar(stock_note)) paste0(" \t\t (", stock_note, ")"))
 
   build_instruction <- function(show_pipettes) {
     lines <- c(
       header,
-      paste0("Total DF: ", format_df(total_df), " in ", n_steps, " step(s)"),
+      tr("Total DF: {df} in {n} step(s)", df = format_df(total_df), n = n_steps),
       ""
     )
     for (s in steps) {
@@ -232,7 +231,7 @@ plan_multistep_dilution <- function(stock_val, stock_unit,
       step_conc_fmt <- format_concentration(s$result_conc_internal, conc_type)
 
       lines <- c(lines,
-        paste0("Step ", s$step),
+        tr("Step {i}", i = s$step),
         paste0("  ", stock_vol_fmt, " ", s$source_label, " + ",
                diluent_vol_fmt, " ", diluent,
                " | DF: ", format_df(s$dilution_factor)),

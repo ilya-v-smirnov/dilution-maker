@@ -132,16 +132,16 @@ get_liquid_stock <- function(db, substance, label) {
 #' Check a new Liquid stocks entry.
 #' @return error message, or NULL when the entry is valid
 validate_liquid_stock <- function(substance, conc, units, pH = NA_real_) {
-  if (is.null(substance) || !nzchar(trimws(substance))) return("Substance name is required.")
+  if (is.null(substance) || !nzchar(trimws(substance))) return(tr("Substance name is required."))
   if (is.null(conc) || length(conc) != 1 || is.na(conc) || conc <= 0) {
-    return("Concentration must be a positive number.")
+    return(tr("Concentration must be a positive number."))
   }
   if (is.null(units) || !units %in% SOLUTION_CONC_UNITS) {
-    return(paste0("Unknown unit '", units %||% "", "'."))
+    return(tr("Unknown unit '{unit}'.", unit = units %||% ""))
   }
-  if (units == "% v/v" && conc > 100) return("A % v/v concentration cannot exceed 100%.")
+  if (units == "% v/v" && conc > 100) return(tr("A % v/v concentration cannot exceed 100%."))
   if (!is.null(pH) && length(pH) == 1 && !is.na(pH) && (pH < 0 || pH > 14)) {
-    return("pH must be between 0 and 14.")
+    return(tr("pH must be between 0 and 14."))
   }
   NULL
 }
@@ -161,8 +161,8 @@ add_liquid_stock <- function(df, substance, conc, units, solvent = "",
   label <- liquid_stock_labels(row)
   others <- if (is.null(replace)) df else df[-replace, , drop = FALSE]
   if (label %in% get_liquid_stock_variants(list(data = others), row$substance)$labels) {
-    return(list(error = paste0("'", row$substance, " ", label,
-                               "' already exists. Edit or remove it.")))
+    return(list(error = tr("'{name}' already exists. Edit or remove it.",
+                           name = paste(row$substance, label))))
   }
   list(data = sort_liquid_stocks(put_db_row(df, row, replace)), label = label)
 }

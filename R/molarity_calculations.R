@@ -77,7 +77,7 @@ calculate_mw_based_preparation <- function(substance, mw, mw_source,
   stock_type <- get_conc_type(stock_unit)
   target_type <- get_conc_type(target_unit)
   for (u in c(stock_unit, target_unit)) {
-    if (get_conc_type(u) == "unknown") stop(paste0("Unknown concentration unit: '", u, "'."))
+    if (get_conc_type(u) == "unknown") stop(tr("Unknown concentration unit: '{unit}'.", unit = u))
   }
 
   # Convert stock to same type as target for dilution calc
@@ -113,21 +113,21 @@ calculate_mw_based_preparation <- function(substance, mw, mw_source,
   # stock concentration is a calculated value and is rounded
   target_conc_fmt <- paste0(num_plain(target_val), " ", target_unit)
   original_stock_str <- paste0(num_plain(stock_val), " ", stock_unit)
-  label <- if (nzchar(substance)) substance else "substance"
+  label <- if (nzchar(substance)) substance else tr("substance")
 
   stock_line <- if (stock_type != target_type) {
     converted_stock_str <- paste0(sig3(effective_stock_val), " ", effective_stock_unit)
-    paste0("Stock: ", original_stock_str, " = ", converted_stock_str,
+    paste0(tr("Stock:"), " ", original_stock_str, " = ", converted_stock_str,
            " (MW: ", num_plain(mw), " Da)")
   } else {
-    paste0("Stock: ", original_stock_str)
+    paste(tr("Stock:"), original_stock_str)
   }
 
   build_instruction <- function(stock_vol_fmt, diluent_vol_fmt) {
     paste0(
       label, "\n",
-      stock_line, " \u2192 ", target_conc_fmt, " in ", diluent, "\n",
-      stock_vol_fmt, " stock + ", diluent_vol_fmt, " ", diluent,
+      stock_line, " \u2192 ", target_conc_fmt, " ", tr("in"), " ", diluent, "\n",
+      stock_vol_fmt, " ", tr("stock"), " + ", diluent_vol_fmt, " ", diluent,
       " | DF: ", format_df(s$dilution_factor)
     )
   }
@@ -165,7 +165,7 @@ jar_line <- function(supplier = "", cat = "", purity = NA_real_, location = "") 
   parts <- c(
     supplier,
     if (nzchar(cat)) paste0("cat# ", cat),
-    if (!is.na(purity)) paste0("purity ", format_purity(purity)),
+    if (!is.na(purity)) paste(tr("purity"), format_purity(purity)),
     location
   )
   paste(parts[nzchar(parts)], collapse = " | ")
@@ -223,7 +223,7 @@ calculate_dry_substance <- function(substance, mw,
     mass_pure_g <- gL * vol_L
     target_internal <- gL
   } else {
-    stop("Unsupported concentration type for dry substance preparation")
+    stop(tr("Unsupported concentration type for dry substance preparation"))
   }
 
   # Purity correction: weigh more of the impure powder
@@ -233,9 +233,9 @@ calculate_dry_substance <- function(substance, mw,
   mass_fmt <- format_mass(mass_g)
   vol_fmt <- format_volume(vol_L)
   target_fmt <- paste0(num_plain(target_val), " ", target_unit)   # as entered
-  short_name <- if (nzchar(substance)) substance else "substance"
+  short_name <- if (nzchar(substance)) substance else tr("substance")
   if (is.null(label) || !nzchar(label)) {
-    label <- if (nzchar(substance)) substance_label(substance, supplier, purity) else "substance"
+    label <- if (nzchar(substance)) substance_label(substance, supplier, purity) else tr("substance")
   }
 
   # Substance [MW] -> target, then what to mix, then which jar to take
@@ -253,17 +253,17 @@ calculate_dry_substance <- function(substance, mw,
   warnings <- character(0)
   if (mass_g < 1e-6) {
     warnings <- c(warnings,
-      "Extremely small mass required. Consider preparing a more concentrated stock first.")
+      tr("Extremely small mass required. Consider preparing a more concentrated stock first."))
   } else if (mass_g < 1e-3) {
     warnings <- c(warnings,
-      "Very small mass. Use an analytical balance with adequate precision.")
+      tr("Very small mass. Use an analytical balance with adequate precision."))
   }
   if (purity_used < 1) {
     # Typical slip: purity entered as a fraction (0.97) instead of percent (97)
     warnings <- c(warnings,
-      paste0("Purity is ", format_purity(purity_used),
-             ": the mass to weigh is ", sig3(100 / purity_used),
-             "x the pure-substance mass. Check that purity is entered in percent (e.g. 97, not 0.97)."))
+      tr(paste("Purity is {purity}: the mass to weigh is {times}x the pure-substance mass.",
+               "Check that purity is entered in percent (e.g. 97, not 0.97)."),
+         purity = format_purity(purity_used), times = sig3(100 / purity_used)))
   }
 
   list(
