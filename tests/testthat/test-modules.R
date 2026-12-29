@@ -54,8 +54,35 @@ test_that("Multi-Step Planner tab builds the plan", {
                       use_stock = FALSE, max_df = 500, min_pipette = 0.5, intermediate_vol = 500,
                       precision_mode = "manual", stock_precision = 3, diluent_precision = 3)
     expect_match(output$instruction_text, "Total DF: 10000000x in 3 step(s)", fixed = TRUE)
+    session$setInputs(n_steps = "5")
+    expect_match(output$instruction_text, "Total DF: 10000000x in 5 step(s)", fixed = TRUE)
+    session$setInputs(n_steps = "auto")
+    expect_match(output$instruction_text, "Total DF: 10000000x in 3 step(s)", fixed = TRUE)
     session$setInputs(save_btn = 1)
     expect_equal(length(a$memory()$multistep_dilution), 1)
+  })
+})
+
+test_that("Multi-Step Planner header shows an available stock", {
+  a <- module_args()
+  a$stocks_db(list(data = data.frame(substance = "Antibody", date = "12.10.2026", conc = 10,
+                                     units = "mg/ml", comments = "AF647 DOL 1.73",
+                                     stringsAsFactors = FALSE),
+                   sheet_name = "Available stocks"))
+  testServer(multistep_dilution_server,
+             args = list(memory = a$memory, stocks_db = a$stocks_db, pipettes_db = a$pipettes_db), {
+    session$setInputs(use_stock = TRUE, stock_substance = "Antibody",
+                      stock_variant = "12.10.2026 - AF647 DOL 1.73",
+                      stock_val = 10, stock_unit = "mg/ml", target_val = 1, target_unit = "ng/ml",
+                      final_vol = 10, final_vol_unit = "ml", diluent = "PBS", n_steps = "auto",
+                      max_df = 500, min_pipette = 0.5, intermediate_vol = 500,
+                      precision_mode = "manual", stock_precision = 3, diluent_precision = 3)
+    expect_match(output$instruction_text, paste0(
+      "10 mg/ml Antibody \u2192 1 ng/ml in PBS \t\t (12.10.2026 - AF647 DOL 1.73)\n",
+      "Total DF: 10000000x in 3 step(s)"), fixed = TRUE)
+    # saved results keep naming the stock variant (history, consumption)
+    session$setInputs(save_btn = 1)
+    expect_match(a$memory()$multistep_dilution[[1]]$solution_name, "AF647 DOL 1.73")
   })
 })
 

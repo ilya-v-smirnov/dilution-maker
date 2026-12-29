@@ -140,6 +140,8 @@ test_that("stock info covers every recipe type", {
   ch <- series_stock_choices(m)
   expect_equal(names(ch), c("Single Dilution", "Multi-Step Dilution",
                             "Dry Substance Preparation"))
+  # an unnamed plan is not labelled with its whole header
+  expect_match(names(ch[["Multi-Step Dilution"]]), "^1 ng/ml solution in PBS \u2014 10 ml")
 })
 
 test_that("series diluent counts in reagent consumption; series can be removed", {
